@@ -575,7 +575,8 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
     question: {
       title: 'Quelle est ta question ?',
       help: 'Écris comme si tu parlais à un ami.',
-      bidHelp: 'Pour une enchère, écris 2C, 2K, 2P, 2T ou 2SA\u00a0: le symbole s’affichera tout seul.',
+      bidHelp: 'Pour une enchère, écris 2C, 2K, 2P, 2T ou 2SA\u00a0: le symbole s’affichera tout seul. '
+        + 'Écris X pour Contre, XX pour Surcontre et P pour Passe.',
       shown: 'Les joueurs verront :',
       question: 'La question',
       questionExample: 'Par exemple : ton partenaire ouvre d’1 SA. Tu as 5 cartes à cœur. Que dis-tu ?',
@@ -754,28 +755,47 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
     return allowed;
   }
 
-  // Découpe un texte en repérant les enchères (« 2C », « 1 SA »), isolées des autres lettres et
-  // chiffres. Mêmes règles que bid_text_parser.dart dans l'app : les cas de test sont partagés.
+  // Un texte qui n'est que ce mot, souvent une réponse.
+  var CALLS = {
+    p: 'Passe', passe: 'Passe', x: 'Contre', contre: 'Contre',
+    xx: 'Surcontre', surcontre: 'Surcontre', 'double contre': 'Surcontre',
+  };
+
+  function callIn(text) {
+    var key = text.trim().toLowerCase();
+    return Object.prototype.hasOwnProperty.call(CALLS, key) ? { suit: null, bid: CALLS[key] } : null;
+  }
+
+  // Découpe un texte en repérant les enchères (« 2C », « 1 SA », « 1sa »), isolées des autres lettres et
+  // chiffres. « X », « XX » et « P » (majuscules) sont Contre, Surcontre et Passe ; en toutes lettres,
+  // ces mots ne sont reconnus que seuls : « contre 4P » peut vouloir dire autre chose.
+  // Mêmes règles que bid_text_parser.dart dans l'app : les cas de test sont partagés.
   function splitBids(text) {
-    var pattern = /([1-7])(?:([PCKT])|[ \u00a0]?SA)/g;
+    var alone = callIn(text);
+    if (alone) return [alone];
+    var pattern = /([1-7])(?:([PCKTpckt])|[ \u00a0]?[Ss][Aa])|XX?|P/g;
     var attached = /[\p{L}\p{N}]/u;
     var parts = [];
     var end = 0;
     var match = pattern.exec(text);
     while (match !== null) {
       var stop = match.index + match[0].length;
-      if (!attached.test(text.charAt(match.index - 1)) && !attached.test(text.charAt(stop))) {
+      // « 2 P » : ni 2♠ ni Passe, on ne devine pas.
+      var unclear = match[0] === 'P' && /[0-9][ \u00a0]$/.test(text.slice(0, match.index));
+      if (!unclear && !attached.test(text.charAt(match.index - 1)) && !attached.test(text.charAt(stop))) {
         if (match.index > end) parts.push(text.slice(end, match.index));
-        var suit = match[2] || null;
-        parts.push({
-          level: match[1], suit: suit, bid: match[1] + (suit ? rules.SUIT_SYMBOLS[suit] : '\u00a0SA'),
-        });
+        parts.push(match[1] ? contractIn(match) : callIn(match[0]));
         end = stop;
       }
       match = pattern.exec(text);
     }
     if (end < text.length) parts.push(text.slice(end));
     return parts;
+  }
+
+  function contractIn(match) {
+    var suit = match[2] ? match[2].toUpperCase() : null;
+    return { level: match[1], suit: suit, bid: match[1] + (suit ? rules.SUIT_SYMBOLS[suit] : '\u00a0SA') };
   }
 
   return {
