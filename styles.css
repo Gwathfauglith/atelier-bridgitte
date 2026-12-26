@@ -1,6 +1,5 @@
 :root {
   --violet: #4e35ae;
-  --violet-fonce: #35227e;
   --violet-pale: #ebe5fb;
   --rose: #d4719a;
   --rose-pale: #fbe6ee;
@@ -253,8 +252,6 @@ textarea { resize: vertical; }
   border-color: var(--violet);
   background: var(--violet);
   color: #fff;
-  transform: translateY(-3px);
-  box-shadow: 0 3px 0 var(--violet-fonce);
 }
 .carte:disabled, .choix:disabled {
   border-color: var(--inactif-fond);
