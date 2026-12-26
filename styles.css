@@ -258,6 +258,11 @@ textarea { resize: vertical; }
 }
 .filtres .case { margin-bottom: 12px; }
 
+.neutre { background: var(--violet-pale); color: var(--violet); }
+.demandes { margin-top: 24px; }
+.demandes .btn { margin-bottom: 6px; }
+details .btn.large { margin-top: 4px; }
+
 /* Étapes */
 .avancement { padding: 12px 10px 0; font-size: 13px; color: var(--doux); }
 .avancement p { margin: 0 0 6px; }
