@@ -564,6 +564,41 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
       noDealer: 'Enlever',
       cancel: 'Annuler',
     },
+    access: {
+      hello: 'Bonjour ! Mon atelier est privé. Écris le code qu’on t’a donné.',
+      code: 'Ton code',
+      example: 'Six mots, avec ou sans tirets',
+      enter: 'Entrer',
+      checking: 'Un instant…',
+      wrong: 'Ce n’est pas le bon code.',
+      empty: 'Écris ton code.',
+      closed: 'L’atelier est fermé pour le moment. Réessaie plus tard.',
+      title: 'Code d’accès',
+      level: 'Tu es entré avec le code de niveau {n}.',
+      forget: 'Oublier le code',
+      forgetHelp: 'Tes fiches resteront sur cet appareil. Il faudra écrire le code pour revenir.',
+    },
+    library: {
+      title: 'Fiches de Bridgitte',
+      search: 'Chercher un mot',
+      searchExample: 'Par exemple : cœur',
+      theme: 'Le thème',
+      anyTheme: 'Tous les thèmes',
+      level: 'Le niveau',
+      anyLevel: 'Tous les niveaux',
+      none: 'Aucune fiche ne correspond.',
+      one: '1 fiche',
+      many: '{n} fiches',
+      clear: 'Effacer les filtres',
+      show: 'Voir',
+      loading: 'Les fiches arrivent…',
+      failed: 'Impossible de charger les fiches. Vérifie ta connexion.',
+      retry: 'Réessayer',
+      card: 'Une fiche de Bridgitte',
+      gone: 'Cette fiche n’existe plus.',
+      keywords: 'Mots-clés : {list}',
+      back: 'Retour à la liste',
+    },
     settings: {
       title: 'Paramètres',
       appearance: 'Apparence',
@@ -1203,6 +1238,10 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
       appThemes: options.appThemes, author: '', cards: [], proposedThemes: [], screen: 'home',
       editing: null, confirm: null, errors: {}, message: null, success: false,
       storageAvailable: true, send: null, appearance: 'device',
+      // `status` : checking, locked, closed (aucun code publié) ou open. Jamais sauvegardé avec les fiches.
+      access: options.access || { status: 'open', level: null, error: null, typed: '' },
+      tab: 'mine',
+      library: { status: 'loading', themes: [], cards: [], query: '', theme: '', level: 0, shown: null },
     };
   }
 
@@ -1360,6 +1399,10 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
       ? state.cards.filter(function (card) { return card.id !== editing.id || !isEmpty(card); })
       : state.cards;
     return showHome(assign(state, { cards: cards }));
+  }
+
+  function changeLibrary(state, change) {
+    return assign(state, { library: assign(state.library, change) });
   }
 
   function changeCard(state, change) {
@@ -1586,6 +1629,39 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
       return assign(goHome(state), {
         screen: 'send', send: { date: action.date, canShare: action.canShare },
       });
+    },
+    accessChecking: function (state, action) {
+      return assign(state, { access: { status: 'checking', level: null, error: null, typed: action.typed || '' } });
+    },
+    accessOpened: function (state, action) {
+      return assign(state, { access: { status: 'open', level: action.level, error: null, typed: '' } });
+    },
+    // `error` : ce qui ne va pas avec le code écrit, ou rien quand on n'en a pas encore écrit.
+    accessRefused: function (state, action) {
+      return assign(showHome(state), {
+        access: { status: action.closed ? 'closed' : 'locked', level: null, error: action.error || null, typed: action.typed || '' },
+        tab: 'mine',
+      });
+    },
+    setTab: function (state, action) { return assign(goHome(state), { tab: action.tab }); },
+    libraryLoaded: function (state, action) {
+      return changeLibrary(state, { status: 'ready', themes: action.themes, cards: action.cards });
+    },
+    // Les fiches déjà chargées restent consultables.
+    libraryFailed: function (state) {
+      return state.library.status === 'ready' ? state : changeLibrary(state, { status: 'failed' });
+    },
+    libraryLoading: function (state) {
+      return state.library.status === 'ready' ? state : changeLibrary(state, { status: 'loading' });
+    },
+    filterLibrary: function (state, action) {
+      var change = {};
+      change[action.field] = action.field === 'level' ? Number(action.value) : action.value;
+      return changeLibrary(state, change);
+    },
+    clearFilters: function (state) { return changeLibrary(state, { query: '', theme: '', level: 0 }); },
+    showCard: function (state, action) {
+      return changeLibrary(assign(state, { screen: 'card' }), { shown: action.id });
     },
     openSettings: function (state) { return assign(goHome(state), { screen: 'settings' }); },
     setAppearance: function (state, action) {
@@ -1880,18 +1956,177 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
   };
 });
 
+// Codes d'accès : un code déchiffre le niveau, le token et la clé de signature qui lui correspondent.
+// Utilisé par la page et par la commande qui crée les codes (codes.mjs). Aucun accès au navigateur ni au disque.
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) {
+    module.exports = factory(globalThis.crypto);
+  } else {
+    root.AtelierAccess = factory(root.crypto);
+  }
+})(typeof window !== 'undefined' ? window : this, function (crypto) {
+  // Volontairement lent : rend l'essai de tous les codes hors de portée.
+  var ROUNDS = 600000;
+  var SIGNATURE = { name: 'ECDSA', namedCurve: 'P-256' };
+
+  function toBase64(bytes) {
+    return btoa(String.fromCharCode.apply(null, new Uint8Array(bytes)));
+  }
+
+  function fromBase64(text) {
+    return Uint8Array.from(atob(text), function (char) { return char.charCodeAt(0); });
+  }
+
+  // « Abeille, ÉCOLE » et « abeille-ecole » sont le même code.
+  function normalizeCode(text) {
+    return String(text).normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
+      .split(/[^a-z]+/).filter(Boolean).join('-');
+  }
+
+  function deriveKey(code, access) {
+    return crypto.subtle.importKey('raw', new TextEncoder().encode(normalizeCode(code)), 'PBKDF2', false, ['deriveKey'])
+      .then(function (material) {
+        return crypto.subtle.deriveKey(
+          { name: 'PBKDF2', hash: 'SHA-256', salt: fromBase64(access.sel), iterations: access.tours },
+          material, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+      });
+  }
+
+  function createAccess(rounds) {
+    return { sel: toBase64(crypto.getRandomValues(new Uint8Array(16))), tours: rounds || ROUNDS, niveaux: [] };
+  }
+
+  // Remplace l'entrée de ce niveau ; les autres sont gardées telles quelles.
+  function withLevel(access, level, publicKey, encrypted) {
+    var others = access.niveaux.filter(function (entry) { return entry.niveau !== level; });
+    return Object.assign({}, access, {
+      niveaux: others.concat(Object.assign({ niveau: level, clePublique: publicKey }, encrypted))
+        .sort(function (a, b) { return a.niveau - b.niveau; }),
+    });
+  }
+
+  function encrypt(access, code, secret) {
+    var iv = crypto.getRandomValues(new Uint8Array(12));
+    return deriveKey(code, access).then(function (key) {
+      return crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv }, key, new TextEncoder().encode(JSON.stringify(secret)));
+    }).then(function (data) { return { iv: toBase64(iv), donnees: toBase64(data) }; });
+  }
+
+  // Donne un code à un niveau, avec une nouvelle clé de signature : l'ancien code ne vaut plus rien.
+  function setLevel(access, level, code, token) {
+    var publicKey;
+    return crypto.subtle.generateKey(SIGNATURE, true, ['sign', 'verify']).then(function (pair) {
+      return Promise.all([crypto.subtle.exportKey('jwk', pair.publicKey), crypto.subtle.exportKey('jwk', pair.privateKey)]);
+    }).then(function (keys) {
+      publicKey = keys[0];
+      return encrypt(access, code, { token: token, cle: keys[1] });
+    }).then(function (encrypted) { return withLevel(access, level, publicKey, encrypted); });
+  }
+
+  // Change le token en gardant le code et la clé de signature.
+  function setToken(access, code, token) {
+    return open(access, code).then(function (opened) {
+      if (opened === null) throw new Error('Code inconnu.');
+      var entry = access.niveaux.find(function (other) { return other.niveau === opened.level; });
+      return encrypt(access, code, { token: token, cle: opened.key }).then(function (encrypted) {
+        return withLevel(access, opened.level, entry.clePublique, encrypted);
+      });
+    });
+  }
+
+  // { level, token, key }, ou null si ce n'est le code d'aucun niveau.
+  function open(access, code) {
+    if (normalizeCode(code) === '') return Promise.resolve(null);
+    return deriveKey(code, access).then(function (key) {
+      return Promise.all(access.niveaux.map(function (entry) {
+        return crypto.subtle.decrypt({ name: 'AES-GCM', iv: fromBase64(entry.iv) }, key, fromBase64(entry.donnees))
+          .then(function (data) {
+            var secret = JSON.parse(new TextDecoder().decode(data));
+            return { level: entry.niveau, token: secret.token, key: secret.cle };
+          }, function () { return null; });
+      }));
+    }).then(function (results) { return results.find(Boolean) || null; });
+  }
+
+  // Le navigateur refuse le chiffrement sur une adresse non protégée (http).
+  function isSupported() {
+    return Boolean(crypto && crypto.subtle);
+  }
+
+  return {
+    normalizeCode: normalizeCode, createAccess: createAccess, setLevel: setLevel, setToken: setToken, open: open,
+    isSupported: isSupported,
+  };
+});
+
+// Fiches de Bridgitte : lecture de la copie en ligne et recherche (logique pure).
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) {
+    module.exports = factory(require('./store.js'));
+  } else {
+    root.AtelierLibrary = factory(root.AtelierStore);
+  }
+})(typeof window !== 'undefined' ? window : this, function (store) {
+  // Sans accents, majuscules, ligatures ni ponctuation : « Cœur ? » devient « coeur ».
+  function plain(text) {
+    return String(text).normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
+      .replace(/œ/g, 'oe').replace(/æ/g, 'ae').replace(/[^a-z0-9]+/g, ' ').trim();
+  }
+
+  // { themes, cards }, ou null si ce n'est pas la copie de la base. Une fiche abîmée est écartée.
+  function parse(text) {
+    var file;
+    try {
+      file = JSON.parse(text);
+    } catch (error) {
+      return null;
+    }
+    if (file === null || typeof file !== 'object' || file.format !== 'bridgitte-contenu' || file.version !== 1
+      || !Array.isArray(file.themes) || !Array.isArray(file.fiches)) return null;
+    return {
+      themes: file.themes.filter(store.isTheme),
+      cards: file.fiches.map(function (raw) {
+        var card = store.toCard(raw);
+        // L'atelier ne modifie pas les mots-clés, mais il les montre.
+        if (card && Array.isArray(raw.motsCles)) card.motsCles = raw.motsCles.map(String);
+        return card;
+      }).filter(Boolean),
+    };
+  }
+
+  function searchable(card) {
+    var texts = [card.question, card.reponse, card.explication].concat(card.motsCles || []);
+    card.mauvaisesReponses.forEach(function (wrong) { texts.push(wrong.texte, wrong.pourquoi); });
+    return plain(texts.join(' '));
+  }
+
+  // Fiches qui contiennent tous les mots cherchés, du thème et du niveau choisis (vides : tous).
+  function search(cards, filters) {
+    var words = plain(filters.query).split(' ').filter(Boolean);
+    return cards.filter(function (card) {
+      if (filters.theme && card.themes.indexOf(filters.theme) < 0) return false;
+      if (filters.level && card.difficulte !== filters.level) return false;
+      var text = words.length > 0 ? searchable(card) : '';
+      return words.every(function (word) { return text.indexOf(word) >= 0; });
+    });
+  }
+
+  return { parse: parse, search: search };
+});
+
 // Un rendu HTML par écran (logique pure). Tout texte saisi ou lu dans un fichier passe par esc().
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) {
     module.exports = factory(require('./content-rules.js'), require('./texts.js'),
       require('./auction.js'), require('./deal-builder.js'), require('./play.js'), require('./seating.js'),
-      require('./store.js'), require('./exchange.js'), require('./appearance.js'));
+      require('./store.js'), require('./exchange.js'), require('./appearance.js'),
+      require('./library.js'));
   } else {
     root.AtelierViews = factory(root.ContentRules, root.AtelierTexts, root.AtelierAuction,
       root.AtelierDealBuilder, root.AtelierPlay, root.AtelierSeating, root.AtelierStore, root.AtelierExchange,
-      root.AtelierAppearance);
+      root.AtelierAppearance, root.AtelierLibrary);
   }
-})(typeof window !== 'undefined' ? window : this, function (rules, texts, auction, builder, play, seating, store, exchange, appearance) {
+})(typeof window !== 'undefined' ? window : this, function (rules, texts, auction, builder, play, seating, store, exchange, appearance, library) {
   // Nombre de contrats affichés d'emblée (paliers 1 à 3).
   var LOW_CONTRACTS = 15;
   var ENTITIES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', '\'': '&#39;' };
@@ -1983,10 +2218,46 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
     };
   }
 
+  // --------------------------------------------------------- code d'accès
+
+  function accessForm(state) {
+    var t = texts.access;
+    var checking = state.access.status === 'checking';
+    return '<div class="case"><label for="code">' + esc(t.code) + '</label>'
+      + '<input type="text" id="code" autocomplete="off" autocapitalize="none" spellcheck="false"'
+      + attributes({
+        value: state.access.typed, placeholder: t.example, disabled: checking,
+        'aria-invalid': state.access.error ? 'true' : null,
+        'aria-describedby': state.access.error ? 'erreur-code' : null,
+      }) + '>'
+      + (state.access.error
+        ? '<p class="erreur" role="alert" id="erreur-code">' + esc(state.access.error) + '</p>' : '')
+      + '</div>'
+      + button('enterCode', esc(checking ? t.checking : t.enter), { class: 'btn plein large', disabled: checking });
+  }
+
+  function lockScreen(state) {
+    var access = state.access;
+    // Code retenu en cours de vérification : pas de formulaire, qui ne ferait que clignoter.
+    var waiting = access.status === 'checking' && access.typed === '';
+    return '<div class="corps accueil">' + settingsButton() + bridgitte(150)
+      + '<h1 class="titre-discret" tabindex="-1" data-title>' + esc(texts.appName) + '</h1>'
+      + (waiting ? '<p class="aide" role="status">' + esc(texts.access.checking) + '</p>'
+        : '<p class="bulle">' + esc(access.status === 'closed' ? texts.access.closed : texts.access.hello) + '</p>')
+      + (waiting || access.status === 'closed' ? '' : accessForm(state)) + '</div>';
+  }
+
   // ----------------------------------------------------------------- accueil
 
+  function tabs(state) {
+    return '<div class="rangee egale onglets" role="group">'
+      + choice('setTab', esc(texts.home.title), state.tab === 'mine', { 'data-tab': 'mine' })
+      + choice('setTab', esc(texts.library.title), state.tab === 'library', { 'data-tab': 'library' }) + '</div>';
+  }
+
   function welcome(state) {
-    return '<div class="corps accueil">' + settingsButton() + storageWarning(state) + bridgitte(150)
+    return header(state.author, settingsButton()) + '<div class="corps accueil avec-tete">' + tabs(state)
+      + storageWarning(state) + bridgitte(150)
       + '<h1 class="titre-discret" tabindex="-1" data-title>' + esc(texts.appName) + '</h1>'
       + '<p class="bulle">' + esc(texts.welcome.hello) + '</p>'
       + '<div class="case"><label for="author">' + esc(texts.welcome.name) + '</label>'
@@ -2034,7 +2305,7 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
 
   function myCards(state) {
     var complete = state.cards.filter(function (card) { return store.cardStatus(card).complete; }).length;
-    return header(state.author, settingsButton()) + '<div class="corps">' + storageWarning(state) + title(texts.home.title)
+    return header(state.author, settingsButton()) + '<div class="corps">' + tabs(state) + storageWarning(state) + title(texts.home.title)
       + '<p class="aide">' + esc(countSummary(complete, state.cards.length - complete)) + '</p>'
       + '<ul class="liste">' + state.cards.map(cardItem).join('') + '</ul>'
       + button('newCard', esc(texts.home.create), { class: 'btn large' })
@@ -2043,6 +2314,80 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
       + '</div>'
       + footer(state, button('openSend',
         esc(texts.home.send) + (complete > 0 ? ' (' + complete + ')' : ''), { class: 'btn plein' }));
+  }
+
+  // ---------------------------------------------------- fiches de Bridgitte
+
+  function themeNames(state, card) {
+    return state.library.themes.filter(function (theme) { return card.themes.indexOf(theme.id) >= 0; })
+      .map(function (theme) { return theme.nom; });
+  }
+
+  function cardFacts(state, card) {
+    return [texts.classify.levels[card.difficulte - 1]].concat(themeNames(state, card)).filter(Boolean).join(' · ');
+  }
+
+  // Seule partie redessinée pendant la saisie de la recherche.
+  function libraryResults(state) {
+    var t = texts.library;
+    var filters = state.library;
+    var found = library.search(filters.cards, filters);
+    var filtered = filters.query.trim() !== '' || filters.theme !== '' || filters.level !== 0;
+    return '<p class="aide" role="status">'
+      + esc(found.length === 0 ? t.none : found.length === 1 ? t.one : fill(t.many, { n: found.length })) + '</p>'
+      + (filtered ? button('clearFilters', esc(t.clear), { class: 'btn lien' }) : '')
+      + '<ul class="liste">' + found.map(function (card) {
+        return '<li class="fiche"><p class="enonce">' + richText(card.question) + '</p><div class="ligne entre"><span>'
+          + esc(cardFacts(state, card)) + '</span>'
+          + button('showCard', esc(t.show), { class: 'btn petit', 'data-id': card.id, 'aria-label': t.show + ' : ' + card.question })
+          + '</div></li>';
+      }).join('') + '</ul>';
+  }
+
+  function select(field, label, any, options, value) {
+    return '<div class="case"><label for="library-' + field + '">' + esc(label) + '</label>'
+      + '<select id="library-' + field + '" data-action="filterLibrary" data-field="' + field + '">'
+      + [{ value: field === 'level' ? 0 : '', label: any }].concat(options).map(function (option) {
+        return '<option' + attributes({ value: String(option.value), selected: option.value === value }) + '>'
+          + esc(option.label) + '</option>';
+      }).join('') + '</select></div>';
+  }
+
+  function libraryContent(state) {
+    var t = texts.library;
+    var filters = state.library;
+    if (filters.status === 'loading') return '<p class="aide" role="status">' + esc(t.loading) + '</p>';
+    if (filters.status === 'failed') {
+      return '<p class="alerte" role="alert">' + esc(t.failed) + '</p>'
+        + button('loadLibrary', esc(t.retry), { class: 'btn large' });
+    }
+    return '<div class="filtres"><div class="case"><label for="library-query">' + esc(t.search) + '</label>'
+      + '<input type="text" id="library-query" autocomplete="off" data-action="filterLibrary" data-field="query"'
+      + attributes({ value: filters.query, placeholder: t.searchExample }) + '></div>'
+      + select('theme', t.theme, t.anyTheme, filters.themes.map(function (theme) {
+        return { value: theme.id, label: theme.nom };
+      }), filters.theme)
+      + select('level', t.level, t.anyLevel, texts.classify.levels.map(function (name, index) {
+        return { value: index + 1, label: name };
+      }), filters.level)
+      + '</div><div data-results>' + libraryResults(state) + '</div>';
+  }
+
+  function libraryScreen(state) {
+    return header(state.author, settingsButton()) + '<div class="corps">' + tabs(state) + title(texts.library.title)
+      + libraryContent(state) + '</div>';
+  }
+
+  function cardScreen(state) {
+    var t = texts.library;
+    var card = state.library.cards.find(function (other) { return other.id === state.library.shown; });
+    var keywords = card && card.motsCles || [];
+    return header('') + '<div class="corps">' + title(t.card)
+      + (card
+        ? '<p class="aide">' + esc(cardFacts(state, card)) + '</p>' + cardContent(card)
+          + (keywords.length > 0 ? '<p class="aide">' + esc(fill(t.keywords, { list: keywords.join(', ') })) + '</p>' : '')
+        : '<p>' + esc(t.gone) + '</p>')
+      + '</div>' + footer(state, button('closeCard', esc(t.back), { class: 'btn large' }));
   }
 
   // ----------------------------------------------------------------- étapes
@@ -2505,15 +2850,19 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
         : '');
   }
 
-  function previewStep(state, card) {
+  // La fiche comme la verront les joueurs, puis sa correction.
+  function cardContent(card) {
     var t = texts.preview;
-    return title(t.title) + '<p class="aide">' + esc(t.help) + '</p>'
-      + '<div class="dialogue">' + bridgitte(62) + '<p class="bulle libre">' + richText(card.question) + '</p></div>'
+    return '<div class="dialogue">' + bridgitte(62) + '<p class="bulle libre">' + richText(card.question) + '</p></div>'
       + dealPreview(card.jeu)
       + '<p class="aide">' + esc(t.correction) + '</p>'
       + (rules.normalizeFlashcard(card).mauvaisesReponses.length > rules.SHOWN_WRONG_ANSWERS
         ? '<p class="aide">' + esc(t.drawn) + '</p>' : '')
       + correction(card);
+  }
+
+  function previewStep(state, card) {
+    return title(texts.preview.title) + '<p class="aide">' + esc(texts.preview.help) + '</p>' + cardContent(card);
   }
 
   var STEPS = [questionStep, classifyStep, dealStep, previewStep];
@@ -2565,6 +2914,12 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
 
   // -------------------------------------------------------------- paramètres
 
+  function accessSettings(state) {
+    var t = texts.access;
+    return '<section class="bloc"><h2>' + esc(t.title) + '</h2><p>' + esc(fill(t.level, { n: state.access.level })) + '</p>'
+      + '<p class="aide">' + esc(t.forgetHelp) + '</p>' + button('forgetCode', esc(t.forget), { class: 'btn petit' }) + '</section>';
+  }
+
   function settingsScreen(state) {
     var t = texts.settings;
     return header('') + '<div class="corps">' + title(t.title)
@@ -2574,7 +2929,7 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
         return choice('setAppearance', esc(t.choices[value]), state.appearance === value, { 'data-value': value });
       }).join('') + '</div>'
       + (state.appearance === 'device' ? '<p class="aide">' + esc(t.deviceHelp) + '</p>' : '')
-      + '</section></div>'
+      + '</section>' + (state.access.level ? accessSettings(state) : '') + '</div>'
       + footer(state, button('goHome', esc(t.back), { class: 'btn large' }));
   }
 
@@ -2599,9 +2954,12 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
   }
 
   function screen(state) {
+    if (state.screen === 'settings') return settingsScreen(state);
+    if (state.access.status !== 'open') return lockScreen(state);
     if (state.screen === 'edit') return editor(state);
     if (state.screen === 'send') return sendScreen(state);
-    if (state.screen === 'settings') return settingsScreen(state);
+    if (state.screen === 'card') return cardScreen(state);
+    if (state.tab === 'library') return libraryScreen(state);
     return state.cards.length === 0 ? welcome(state) : myCards(state);
   }
 
@@ -2611,7 +2969,7 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
       + (state.confirm ? dialog(state.confirm) : '');
   }
 
-  return { render: render, livePreview: livePreview };
+  return { render: render, livePreview: livePreview, libraryResults: libraryResults };
 });
 
 // Seul module qui touche au navigateur : événements, sauvegarde, partage et fichiers.
@@ -2626,6 +2984,13 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
   var STORAGE_KEY = 'atelier-bridgitte';
   // À part des fiches : ce choix ne concerne que cet appareil. Lue aussi par index.html.
   var APPEARANCE_KEY = 'atelier-bridgitte-apparence';
+  // Le code écrit sur cet appareil. Il est revérifié à chaque ouverture : un code changé cesse de marcher.
+  var CODE_KEY = 'atelier-bridgitte-code';
+  // Dernière copie des fiches de Bridgitte, pour les consulter sans connexion.
+  var LIBRARY_KEY = 'atelier-bridgitte-contenu';
+  var LIBRARY_URL = 'https://gwathfauglith.github.io/bridgitte-contenu/contenu.json';
+  var access = window.AtelierAccess;
+  var library = window.AtelierLibrary;
   var deviceIsDark = window.matchMedia('(prefers-color-scheme: dark)');
 
   var app = document.getElementById('app');
@@ -2633,6 +2998,8 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
   var state;
   // Élément qui a ouvert la confirmation, pour lui rendre le focus.
   var opener = null;
+  // Où l'on en était dans la liste avant d'ouvrir une fiche.
+  var listScroll = 0;
 
   function load() {
     var saved = null;
@@ -2644,17 +3011,31 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
     } catch (error) {
       available = false;
     }
-    state = store.restore(saved, { appThemes: window.AtelierThemes });
+    state = store.restore(saved, {
+      appThemes: window.AtelierThemes, access: { status: 'checking', level: null, error: null, typed: '' },
+    });
     if (!available) state = store.update(state, { type: 'storageUnavailable' });
     state = store.update(state, { type: 'setAppearance', value: savedAppearance() });
   }
 
   function savedAppearance() {
+    return appearance.restore(read(APPEARANCE_KEY));
+  }
+
+  function read(key) {
     try {
-      return appearance.restore(window.localStorage.getItem(APPEARANCE_KEY));
+      return window.localStorage.getItem(key);
     } catch (error) {
-      return appearance.restore(null);
+      return null;
     }
+  }
+
+  // `value` null efface. Refusé par le navigateur : ce sera à refaire à la prochaine visite.
+  function write(key, value) {
+    try {
+      if (value === null) window.localStorage.removeItem(key);
+      else window.localStorage.setItem(key, value);
+    } catch (error) { /* rien à faire */ }
   }
 
   function applyTheme() {
@@ -2664,11 +3045,7 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
   function setAppearance(value) {
     dispatch({ type: 'setAppearance', value: value });
     applyTheme();
-    try {
-      window.localStorage.setItem(APPEARANCE_KEY, value);
-    } catch (error) {
-      // Refusé par le navigateur : le choix vaut pour cette visite.
-    }
+    write(APPEARANCE_KEY, value);
   }
 
   // Renvoie false quand la sauvegarde vient de devenir impossible.
@@ -2687,6 +3064,8 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
 
   function screenKey(value) {
     if (value.screen === 'edit') return 'edit-' + value.editing.id + '-' + value.editing.step;
+    if (value.access.status !== 'open' && value.screen !== 'settings') return 'access';
+    if (value.screen === 'home' && value.tab === 'library') return 'library';
     if (value.screen === 'home') return value.cards.length === 0 ? 'welcome' : 'home';
     return value.screen;
   }
@@ -2702,7 +3081,7 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
   }
 
   function findEquivalent(mark) {
-    return Array.prototype.find.call(app.querySelectorAll('button, input, textarea, summary'),
+    return Array.prototype.find.call(app.querySelectorAll('button, input, select, textarea, summary'),
       function (element) {
         if (mark.id) return element.id === mark.id;
         return mark.data !== '{}' && JSON.stringify(element.dataset) === mark.data;
@@ -2776,6 +3155,54 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
     if (!input) return;
     input.focus({ preventScroll: true });
     input.scrollIntoView({ block: 'center' });
+  }
+
+  // ---------------------------------------------------------- code d'accès
+
+  // `typed` : le code vient d'être écrit ; sinon, c'est celui que l'appareil a retenu.
+  function enter(code, typed) {
+    if (!window.AtelierAcces || !access.isSupported()) {
+      dispatch({ type: 'accessRefused', closed: true });
+      return;
+    }
+    if (!access.normalizeCode(code || '')) {
+      dispatch({ type: 'accessRefused', error: typed ? texts.access.empty : null });
+      if (typed) focusError();
+      return;
+    }
+    dispatch({ type: 'accessChecking', typed: typed ? code : '' });
+    access.open(window.AtelierAcces, code).then(function (opened) {
+      if (opened === null) {
+        dispatch({ type: 'accessRefused', error: texts.access.wrong, typed: typed ? code : '' });
+        focusError();
+        return;
+      }
+      if (typed) write(CODE_KEY, code);
+      dispatch({ type: 'accessOpened', level: opened.level });
+      loadLibrary();
+    });
+  }
+
+  // -------------------------------------------------- fiches de Bridgitte
+
+  function useLibrary(text) {
+    var content = text && library.parse(text);
+    if (content) dispatch({ type: 'libraryLoaded', themes: content.themes, cards: content.cards });
+    return Boolean(content);
+  }
+
+  // Montre d'abord la dernière copie, puis la remplace si elle a changé.
+  function loadLibrary() {
+    var kept = read(LIBRARY_KEY);
+    if (!useLibrary(kept)) dispatch({ type: 'libraryLoading' });
+    window.fetch(LIBRARY_URL, { cache: 'no-cache' }).then(function (response) {
+      if (!response.ok) throw new Error(String(response.status));
+      return response.text();
+    }).then(function (text) {
+      if (text === kept) return;
+      if (!useLibrary(text)) throw new Error('contenu inconnu');
+      write(LIBRARY_KEY, text);
+    }).catch(function () { dispatch({ type: 'libraryFailed' }); });
   }
 
   // ----------------------------------------------------------------- envoi
@@ -2873,6 +3300,29 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
       boxes[boxes.length - 1].focus();
     },
     removeWrong: function (data) { dispatch({ type: 'removeWrong', index: Number(data.index) }); },
+    enterCode: function () { enter(app.querySelector('#code').value, true); },
+    forgetCode: function () {
+      write(CODE_KEY, null);
+      dispatch({ type: 'accessRefused' });
+    },
+    setTab: function (data) { dispatch({ type: 'setTab', tab: data.tab }); },
+    loadLibrary: loadLibrary,
+    clearFilters: function () {
+      dispatch({ type: 'clearFilters' });
+      app.querySelector('#library-query').focus();
+    },
+    showCard: function (data) {
+      listScroll = window.scrollY;
+      dispatch({ type: 'showCard', id: data.id });
+    },
+    closeCard: function () {
+      var id = state.library.shown;
+      dispatch({ type: 'goHome' });
+      window.scrollTo(0, listScroll);
+      var button = Array.prototype.find.call(app.querySelectorAll('[data-action="showCard"]'),
+        function (other) { return other.dataset.id === id; });
+      if (button) button.focus({ preventScroll: true });
+    },
     resume: function () { filePicker.click(); },
     share: share,
     download: download,
@@ -2891,6 +3341,11 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
   app.addEventListener('input', function (event) {
     var target = event.target;
     var action = target.dataset.action;
+    if (action === 'filterLibrary') {
+      state = store.update(state, { type: action, field: target.dataset.field, value: target.value });
+      app.querySelector('[data-results]').innerHTML = views.libraryResults(state);
+      return;
+    }
     if (action !== 'setText' && action !== 'setAuthor' && action !== 'setWrong') return;
     var field = target.dataset.field;
     state = store.update(state, {
@@ -2912,6 +3367,7 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
   document.addEventListener('keydown', function (event) {
     if (event.key === 'Escape' && state.confirm) dispatch({ type: 'cancel' });
     if (event.key !== 'Enter' || event.isComposing) return;
+    if (event.target.id === 'code') clicks.enterCode();
     if (event.target.id === 'author') clicks.newCard();
     if (event.target.id === 'theme-name') clicks.proposeTheme();
   });
@@ -2950,4 +3406,5 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
   load();
   applyTheme();
   draw(null);
+  enter(read(CODE_KEY), false);
 })();

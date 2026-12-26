@@ -96,7 +96,16 @@ ul, ol { list-style: none; margin: 0; padding: 0; }
   color: var(--sur-entete);
 }
 .tete strong { font: 600 19px var(--serif); }
-.tete span { margin-left: auto; font-size: 15px; text-align: right; }
+.tete span {
+  flex: none;
+  max-width: 35%;
+  margin-left: auto;
+  overflow: hidden;
+  font-size: 15px;
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .bridgitte { flex: none; }
 .reglages {
   flex: none;
@@ -114,7 +123,7 @@ ul, ol { list-style: none; margin: 0; padding: 0; }
 .tete .reglages { margin: -3px -6px -3px -4px; }
 
 /* Boutons */
-button, summary, input, textarea { font: inherit; }
+button, summary, input, textarea, select { font: inherit; }
 button { cursor: pointer; touch-action: manipulation; }
 button:disabled { cursor: default; }
 :focus-visible { outline: 3px solid var(--rose); outline-offset: 2px; }
@@ -163,7 +172,7 @@ button:disabled { cursor: default; }
 
 /* Saisie */
 label { display: block; margin-bottom: 5px; font-weight: 600; }
-input[type="text"], textarea {
+input[type="text"], textarea, select {
   width: 100%;
   min-width: 0;
   min-height: 50px;
@@ -192,6 +201,7 @@ textarea { resize: vertical; }
 
 /* Accueil */
 .accueil { position: relative; padding-top: 36px; text-align: center; }
+.accueil.avec-tete { padding-top: 18px; }
 .accueil .reglages { position: absolute; top: 10px; right: 10px; color: var(--violet); }
 .accueil .case { text-align: left; }
 .titre-discret { margin-top: 8px; font-size: 21px; color: var(--violet); }
@@ -224,6 +234,8 @@ textarea { resize: vertical; }
 .etat { padding: 3px 10px; border-radius: 99px; font-weight: 600; }
 .ok { background: var(--vert-pale); color: var(--vert); }
 .reste { background: var(--rose-pale); color: var(--rose-fonce); }
+.ligne.entre { justify-content: space-between; flex-wrap: nowrap; }
+.ligne.entre .btn { flex: none; }
 .gestes { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 
 .alerte, .annonce p {
@@ -236,6 +248,15 @@ textarea { resize: vertical; }
   text-align: left;
 }
 .annonce p.ok { background: var(--vert-pale); color: var(--vert); }
+
+.bloc p + p, .bloc p + .btn { margin-top: 8px; }
+
+/* Fiches de Bridgitte */
+@media (min-width: 520px) {
+  .filtres { display: grid; grid-template-columns: 1fr 1fr; column-gap: 12px; }
+  .filtres .case:first-child { grid-column: 1 / -1; }
+}
+.filtres .case { margin-bottom: 12px; }
 
 /* Étapes */
 .avancement { padding: 12px 10px 0; font-size: 13px; color: var(--doux); }
