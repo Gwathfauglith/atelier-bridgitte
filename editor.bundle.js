@@ -564,6 +564,13 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
       noDealer: 'Enlever',
       cancel: 'Annuler',
     },
+    settings: {
+      title: 'Paramètres',
+      appearance: 'Apparence',
+      choices: { light: 'Clair', dark: 'Sombre', device: 'Appareil' },
+      deviceHelp: 'L’atelier suit le réglage de ton appareil.',
+      back: 'Retour',
+    },
     nav: {
       home: 'Mes fiches',
       previous: 'Précédent',
@@ -703,6 +710,34 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
       file: 'Ce fichier n’a pas été reconnu. Choisis un fichier préparé avec l’atelier.',
     },
   };
+});
+
+// Apparence de l'atelier : claire, sombre, ou celle de l'appareil (logique pure).
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) {
+    module.exports = factory();
+  } else {
+    root.AtelierAppearance = factory();
+  }
+})(typeof window !== 'undefined' ? window : this, function () {
+  var CHOICES = ['light', 'dark', 'device'];
+
+  function isChoice(value) {
+    return CHOICES.indexOf(value) >= 0;
+  }
+
+  // Choix relu de la sauvegarde ; celui de l'appareil s'il est absent ou inconnu.
+  function restore(value) {
+    return isChoice(value) ? value : 'device';
+  }
+
+  // Thème à afficher. index.html refait ce calcul avant le premier affichage.
+  function themeOf(choice, deviceIsDark) {
+    if (choice === 'device') return deviceIsDark ? 'dark' : 'light';
+    return choice;
+  }
+
+  return { CHOICES: CHOICES, isChoice: isChoice, restore: restore, themeOf: themeOf };
 });
 
 // Enchères permises par les règles (logique pure).
@@ -1151,12 +1186,13 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) {
     module.exports = factory(require('./content-rules.js'), require('./texts.js'),
-      require('./auction.js'), require('./deal-builder.js'), require('./play.js'), require('./seating.js'));
+      require('./auction.js'), require('./deal-builder.js'), require('./play.js'), require('./seating.js'),
+      require('./appearance.js'));
   } else {
     root.AtelierStore = factory(root.ContentRules, root.AtelierTexts, root.AtelierAuction,
-      root.AtelierDealBuilder, root.AtelierPlay, root.AtelierSeating);
+      root.AtelierDealBuilder, root.AtelierPlay, root.AtelierSeating, root.AtelierAppearance);
   }
-})(typeof window !== 'undefined' ? window : this, function (rules, texts, auction, builder, play, seating) {
+})(typeof window !== 'undefined' ? window : this, function (rules, texts, auction, builder, play, seating, appearance) {
   var ID_ALPHABET = 'abcdefghijklmnopqrstuvwxyz0123456789';
   var ID_LENGTH = 8;
   // Les champs exigés pour quitter chaque étape.
@@ -1166,7 +1202,7 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
     return {
       appThemes: options.appThemes, author: '', cards: [], proposedThemes: [], screen: 'home',
       editing: null, confirm: null, errors: {}, message: null, success: false,
-      storageAvailable: true, send: null,
+      storageAvailable: true, send: null, appearance: 'device',
     };
   }
 
@@ -1551,6 +1587,10 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
         screen: 'send', send: { date: action.date, canShare: action.canShare },
       });
     },
+    openSettings: function (state) { return assign(goHome(state), { screen: 'settings' }); },
+    setAppearance: function (state, action) {
+      return appearance.isChoice(action.value) ? assign(state, { appearance: action.value }) : state;
+    },
     notifySuccess: function (state, action) {
       return assign(state, { message: action.message, success: true });
     },
@@ -1845,12 +1885,13 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
   if (typeof module === 'object' && module.exports) {
     module.exports = factory(require('./content-rules.js'), require('./texts.js'),
       require('./auction.js'), require('./deal-builder.js'), require('./play.js'), require('./seating.js'),
-      require('./store.js'), require('./exchange.js'));
+      require('./store.js'), require('./exchange.js'), require('./appearance.js'));
   } else {
     root.AtelierViews = factory(root.ContentRules, root.AtelierTexts, root.AtelierAuction,
-      root.AtelierDealBuilder, root.AtelierPlay, root.AtelierSeating, root.AtelierStore, root.AtelierExchange);
+      root.AtelierDealBuilder, root.AtelierPlay, root.AtelierSeating, root.AtelierStore, root.AtelierExchange,
+      root.AtelierAppearance);
   }
-})(typeof window !== 'undefined' ? window : this, function (rules, texts, auction, builder, play, seating, store, exchange) {
+})(typeof window !== 'undefined' ? window : this, function (rules, texts, auction, builder, play, seating, store, exchange, appearance) {
   // Nombre de contrats affichés d'emblée (paliers 1 à 3).
   var LOW_CONTRACTS = 15;
   var ENTITIES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', '\'': '&#39;' };
@@ -1899,9 +1940,17 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
       + '<path d="M80 85l-6-6c-3-4 3-8 6-3 3-5 9-1 6 3z" fill="#b3261e"/></svg>';
   }
 
-  function header(aside) {
+  function settingsButton() {
+    return button('openSettings', '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" '
+      + 'stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/>'
+      + '<circle cx="16" cy="7" r="3"/><circle cx="8" cy="17" r="3"/></svg>',
+    { class: 'reglages', 'aria-label': texts.settings.title, title: texts.settings.title });
+  }
+
+  // `extra` est du HTML, à droite de `aside`.
+  function header(aside, extra) {
     return '<header class="tete">' + bridgitte(38) + '<strong>' + esc(texts.appName) + '</strong>'
-      + '<span>' + esc(aside) + '</span></header>';
+      + '<span>' + esc(aside) + '</span>' + (extra || '') + '</header>';
   }
 
   function title(text) {
@@ -1937,7 +1986,7 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
   // ----------------------------------------------------------------- accueil
 
   function welcome(state) {
-    return '<div class="corps accueil">' + storageWarning(state) + bridgitte(150)
+    return '<div class="corps accueil">' + settingsButton() + storageWarning(state) + bridgitte(150)
       + '<h1 class="titre-discret" tabindex="-1" data-title>' + esc(texts.appName) + '</h1>'
       + '<p class="bulle">' + esc(texts.welcome.hello) + '</p>'
       + '<div class="case"><label for="author">' + esc(texts.welcome.name) + '</label>'
@@ -1985,7 +2034,7 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
 
   function myCards(state) {
     var complete = state.cards.filter(function (card) { return store.cardStatus(card).complete; }).length;
-    return header(state.author) + '<div class="corps">' + storageWarning(state) + title(texts.home.title)
+    return header(state.author, settingsButton()) + '<div class="corps">' + storageWarning(state) + title(texts.home.title)
       + '<p class="aide">' + esc(countSummary(complete, state.cards.length - complete)) + '</p>'
       + '<ul class="liste">' + state.cards.map(cardItem).join('') + '</ul>'
       + button('newCard', esc(texts.home.create), { class: 'btn large' })
@@ -2514,6 +2563,21 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
       + footer(state, button('goHome', esc(texts.nav.home), { class: 'btn large' }));
   }
 
+  // -------------------------------------------------------------- paramètres
+
+  function settingsScreen(state) {
+    var t = texts.settings;
+    return header('') + '<div class="corps">' + title(t.title)
+      + '<section class="bloc"><h2 id="apparence">' + esc(t.appearance) + '</h2>'
+      + '<div class="rangee egale" role="group" aria-labelledby="apparence">'
+      + appearance.CHOICES.map(function (value) {
+        return choice('setAppearance', esc(t.choices[value]), state.appearance === value, { 'data-value': value });
+      }).join('') + '</div>'
+      + (state.appearance === 'device' ? '<p class="aide">' + esc(t.deviceHelp) + '</p>' : '')
+      + '</section></div>'
+      + footer(state, button('goHome', esc(t.back), { class: 'btn large' }));
+  }
+
   // ---------------------------------------------------------- confirmations
 
   function confirmWording(confirm) {
@@ -2537,6 +2601,7 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
   function screen(state) {
     if (state.screen === 'edit') return editor(state);
     if (state.screen === 'send') return sendScreen(state);
+    if (state.screen === 'settings') return settingsScreen(state);
     return state.cards.length === 0 ? welcome(state) : myCards(state);
   }
 
@@ -2557,7 +2622,11 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
   var exchange = window.AtelierExchange;
   var views = window.AtelierViews;
   var texts = window.AtelierTexts;
+  var appearance = window.AtelierAppearance;
   var STORAGE_KEY = 'atelier-bridgitte';
+  // À part des fiches : ce choix ne concerne que cet appareil. Lue aussi par index.html.
+  var APPEARANCE_KEY = 'atelier-bridgitte-apparence';
+  var deviceIsDark = window.matchMedia('(prefers-color-scheme: dark)');
 
   var app = document.getElementById('app');
   var filePicker = document.getElementById('resume-file');
@@ -2577,6 +2646,29 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
     }
     state = store.restore(saved, { appThemes: window.AtelierThemes });
     if (!available) state = store.update(state, { type: 'storageUnavailable' });
+    state = store.update(state, { type: 'setAppearance', value: savedAppearance() });
+  }
+
+  function savedAppearance() {
+    try {
+      return appearance.restore(window.localStorage.getItem(APPEARANCE_KEY));
+    } catch (error) {
+      return appearance.restore(null);
+    }
+  }
+
+  function applyTheme() {
+    document.documentElement.dataset.theme = appearance.themeOf(state.appearance, deviceIsDark.matches);
+  }
+
+  function setAppearance(value) {
+    dispatch({ type: 'setAppearance', value: value });
+    applyTheme();
+    try {
+      window.localStorage.setItem(APPEARANCE_KEY, value);
+    } catch (error) {
+      // Refusé par le navigateur : le choix vaut pour cette visite.
+    }
   }
 
   // Renvoie false quand la sauvegarde vient de devenir impossible.
@@ -2752,6 +2844,7 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
     editCard: function (data) { dispatch({ type: 'editCard', id: data.id }); },
     duplicateCard: function (data) { dispatch({ type: 'duplicateCard', id: data.id, random: random }); },
     askDelete: function (data) { dispatch({ type: 'askDelete', id: data.id }); },
+    setAppearance: function (data) { setAppearance(data.value); },
     openSend: function () { dispatch({ type: 'openSend', date: today(), canShare: canShare() }); },
     setDifficulty: function (data) { dispatch({ type: 'setDifficulty', value: Number(data.value) }); },
     toggleTheme: function (data) { dispatch({ type: 'toggleTheme', id: data.id }); },
@@ -2784,7 +2877,7 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
     share: share,
     download: download,
   };
-  ['goHome', 'previous', 'finish', 'confirm', 'cancel', 'undoBid', 'undoPlay', 'seatsChecked']
+  ['goHome', 'openSettings', 'previous', 'finish', 'confirm', 'cancel', 'undoBid', 'undoPlay', 'seatsChecked']
     .forEach(function (type) {
       clicks[type] = function () { dispatch({ type: type }); };
     });
@@ -2839,12 +2932,22 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
 
   // Un autre onglet a enregistré : on reprend ses fiches sans réenregistrer.
   window.addEventListener('storage', function (event) {
-    if (event.key !== STORAGE_KEY) return;
     var previous = state;
+    if (event.key === APPEARANCE_KEY) {
+      state = store.update(state, { type: 'setAppearance', value: appearance.restore(event.newValue) });
+      applyTheme();
+      draw(previous);
+      return;
+    }
+    if (event.key !== STORAGE_KEY) return;
     state = store.syncFromStorage(state, event.newValue);
     if (state !== previous) draw(previous);
   });
 
+  // Absent des anciens Safari : l'atelier suivra l'appareil à la prochaine ouverture.
+  if (deviceIsDark.addEventListener) deviceIsDark.addEventListener('change', applyTheme);
+
   load();
+  applyTheme();
   draw(null);
 })();

@@ -6,6 +6,16 @@
   <meta name="robots" content="noindex">
   <title>L’atelier de Bridgitte</title>
   <link rel="stylesheet" href="styles.css">
+  <script>
+    // Avant le premier affichage, pour ne pas ouvrir en clair une page sombre (voir src/appearance.js).
+    (function () {
+      var choice = null;
+      try { choice = localStorage.getItem('atelier-bridgitte-apparence'); } catch (error) { /* refusé */ }
+      var dark = choice === 'dark'
+        || (choice !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
+      document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+    })();
+  </script>
 </head>
 <body>
   <main id="app"></main>
