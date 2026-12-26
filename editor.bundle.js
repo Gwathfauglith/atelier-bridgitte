@@ -1,0 +1,2645 @@
+// Règles de validation et de mise en forme des fiches (logique pure).
+//
+// ATTENTION : ces règles DOIVENT rester alignées sur celles de
+// lib/features/flashcards/domain/content_parser.dart (ContentParser). Toute
+// modification d'un côté doit être reportée de l'autre. La parité est testée par
+// test/tools/editor_parity_test.dart (Flutter), tools/editeur-fiches/test/parity.test.mjs
+// et les fixtures partagées tools/editeur-fiches/test/fixtures/*.json.
+// Chaque fonction validateXxx ci-dessous correspond à un bloc de validation du parser.
+//
+// UMD minimal : module.exports sous Node, window.ContentRules dans le navigateur.
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) {
+    module.exports = factory();
+  } else {
+    root.ContentRules = factory();
+  }
+})(typeof window !== 'undefined' ? window : this, function () {
+  var ID_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+  var BID_PATTERN = /^(passe|X|XX|[1-7](T|K|C|P|SA))$/;
+  var SEATS = ['N', 'E', 'S', 'O'];
+  var SUITS = ['P', 'C', 'K', 'T'];
+  // Du plus fort au plus faible.
+  var RANKS = ['A', 'R', 'D', 'V', '10', '9', '8', '7', '6', '5', '4', '3', '2'];
+  var VULNERABILITIES = ['personne', 'NS', 'EO', 'tous'];
+  var SEAT_NAMES = { N: 'Nord', E: 'Est', S: 'Sud', O: 'Ouest' };
+  var VULNERABILITY_NAMES = {
+    personne: 'Personne', NS: 'Nord-Sud', EO: 'Est-Ouest', tous: 'Tous',
+  };
+  var SUIT_SYMBOLS = { P: '♠', C: '♥', K: '♦', T: '♣' };
+  var MAX_HAND_SIZE = 13;
+  var MIN_DIFFICULTY = 1;
+  var MAX_DIFFICULTY = 3;
+  var CHICANE = '-';
+  var MAX_WRONG_ANSWERS = 8;
+  // Mauvaises réponses que l'app montre à la fois ; au-delà, elle en tire au hasard.
+  var SHOWN_WRONG_ANSWERS = 3;
+
+  function isObject(value) {
+    return value !== null && typeof value === 'object' && !Array.isArray(value);
+  }
+
+  function has(object, key) {
+    return Object.prototype.hasOwnProperty.call(object, key);
+  }
+
+  function isText(value) {
+    // U+0085 est un espace pour l'app (Dart), pas pour JavaScript.
+    return typeof value === 'string' && value.replace(/\u0085/g, ' ').trim().length > 0;
+  }
+
+  // Valeur citée dans un message ; un objet reçu d'un fichier abîmé peut ne pas se convertir en texte.
+  function shown(value) {
+    return typeof value === 'string' ? value : 'valeur abîmée';
+  }
+
+  // ---------------------------------------------------------------- saisie
+
+  function splitWords(text) {
+    var trimmed = String(text).trim();
+    return trimmed === '' ? [] : trimmed.split(/\s+/);
+  }
+
+  function parseAuction(text) {
+    return splitWords(text);
+  }
+
+  function parseCards(text) {
+    return splitWords(text);
+  }
+
+  // Découpe « ARD109 » en rangs ; « - » ou « » : chicane ; null si inconnu.
+  function parseRanks(text) {
+    if (text === CHICANE) return [];
+    var result = [];
+    var i = 0;
+    while (i < text.length) {
+      var isTen = text.indexOf('10', i) === i;
+      var code = isTen ? '10' : text[i];
+      if (RANKS.indexOf(code) < 0) return null;
+      result.push(code);
+      i += isTen ? 2 : 1;
+    }
+    return result;
+  }
+
+  function sortRanks(ranks) {
+    return ranks.slice().sort(function (a, b) {
+      return RANKS.indexOf(a) - RANKS.indexOf(b);
+    });
+  }
+
+  function parseCard(text) {
+    if (typeof text !== 'string' || text.length < 2) return null;
+    if (SUITS.indexOf(text[0]) < 0) return null;
+    var rank = text.substring(1);
+    if (RANKS.indexOf(rank) < 0) return null;
+    return { suit: text[0], rank: rank };
+  }
+
+  // ------------------------------------------------------------ validation
+
+  function requiredText(object, key, message, errors) {
+    if (!isText(object[key])) errors.push(message);
+  }
+
+  function optionalText(object, key, message, errors) {
+    if (has(object, key)) requiredText(object, key, message, errors);
+  }
+
+  // Une couleur d'une main : ajoute ses cartes à `seen`, renvoie leur nombre
+  // (0 si la couleur est invalide, une erreur est alors ajoutée).
+  function validateSuit(seat, suit, value, seen, errors) {
+    var where = SEAT_NAMES[seat] + ', ' + suit;
+    if (SUITS.indexOf(suit) < 0) {
+      errors.push('Couleur inconnue dans la main ' + SEAT_NAMES[seat] + ' : ' + suit + '.');
+      return 0;
+    }
+    var ranks = typeof value === 'string' && value !== CHICANE ? parseRanks(value) : null;
+    if (ranks === null) {
+      errors.push('Rangs invalides (' + where + ') : '
+        + (typeof value === 'string' ? value : JSON.stringify(value)) + '.');
+      return 0;
+    }
+    if (new Set(ranks).size !== ranks.length) {
+      errors.push('Rang en double (' + where + ') : ' + value + '.');
+      return 0;
+    }
+    ranks.forEach(function (rank) {
+      var code = suit + rank;
+      if (seen.has(code)) errors.push('La carte ' + code + ' apparaît dans deux mains.');
+      seen.add(code);
+    });
+    return ranks.length;
+  }
+
+  function validateHand(seat, hand, seen, errors) {
+    if (!isObject(hand) || Object.keys(hand).length === 0) {
+      errors.push('La main ' + SEAT_NAMES[seat] + ' est vide ou invalide.');
+      return;
+    }
+    var count = 0;
+    Object.keys(hand).forEach(function (suit) {
+      count += validateSuit(seat, suit, hand[suit], seen, errors);
+    });
+    if (count > MAX_HAND_SIZE) {
+      errors.push('La main ' + SEAT_NAMES[seat] + ' a plus de ' + MAX_HAND_SIZE + ' cartes.');
+    }
+  }
+
+  function validateHands(hands, errors) {
+    if (!isObject(hands) || Object.keys(hands).length === 0) {
+      errors.push('Les mains sont vides ou invalides.');
+      return;
+    }
+    var seen = new Set();
+    Object.keys(hands).forEach(function (seat) {
+      if (SEATS.indexOf(seat) < 0) {
+        errors.push('Position inconnue : ' + seat + '.');
+      } else {
+        validateHand(seat, hands[seat], seen, errors);
+      }
+    });
+  }
+
+  function validateAuction(deal, errors) {
+    if (!Array.isArray(deal.encheres)) {
+      errors.push('Les enchères doivent être une liste.');
+      return;
+    }
+    if (!has(deal, 'donneur')) errors.push('Les enchères exigent un donneur.');
+    deal.encheres.forEach(function (bid) {
+      if (typeof bid !== 'string' || !BID_PATTERN.test(bid)) {
+        errors.push('Enchère inconnue : ' + shown(bid) + '.');
+      }
+    });
+  }
+
+  // `lead` : l'entame déjà lue (ou null), comptée parmi les cartes jouées.
+  function validatePlayedCards(cards, lead, errors) {
+    if (!Array.isArray(cards)) {
+      errors.push('Les cartes jouées doivent être une liste.');
+      return;
+    }
+    var played = new Set();
+    if (lead !== null) played.add(lead.suit + lead.rank);
+    cards.forEach(function (text) {
+      if (parseCard(text) === null) {
+        errors.push('Carte jouée invalide : ' + shown(text) + '.');
+      } else if (played.has(text)) {
+        errors.push('La carte ' + shown(text) + ' est jouée deux fois.');
+      } else {
+        played.add(text);
+      }
+    });
+  }
+
+  function validateDeal(deal, errors) {
+    if (!isObject(deal) || Object.keys(deal).length === 0) {
+      errors.push('Le jeu est vide.');
+      return;
+    }
+    if (has(deal, 'donneur') && SEATS.indexOf(deal.donneur) < 0) {
+      errors.push('Donneur invalide : N, E, S ou O attendu.');
+    }
+    if (has(deal, 'vulnerabilite') && VULNERABILITIES.indexOf(deal.vulnerabilite) < 0) {
+      errors.push('Vulnérabilité invalide : personne, NS, EO ou tous attendu.');
+    }
+    if (has(deal, 'mains')) validateHands(deal.mains, errors);
+    if (has(deal, 'encheres')) validateAuction(deal, errors);
+    var lead = null;
+    if (has(deal, 'entame')) {
+      lead = parseCard(deal.entame);
+      if (lead === null) errors.push('Entame invalide : ' + shown(deal.entame) + '.');
+    }
+    if (has(deal, 'cartesJouees')) validatePlayedCards(deal.cartesJouees, lead, errors);
+  }
+
+  function validateCardThemes(themes, knownTopicIds, errors, warnings) {
+    if (themes === undefined || themes === null) return;
+    if (!Array.isArray(themes) || themes.some(function (t) { return typeof t !== 'string'; })) {
+      errors.push('Les thèmes doivent être une liste de textes.');
+      return;
+    }
+    themes.forEach(function (t) {
+      if (knownTopicIds.indexOf(t) < 0) warnings.push('Thème inconnu ignoré : ' + t);
+    });
+  }
+
+  function validateKeywords(keywords, errors) {
+    if (!Array.isArray(keywords) || keywords.some(function (k) { return !isText(k); })) {
+      errors.push('Les mots-clés doivent être une liste de textes non vides.');
+    }
+  }
+
+  // Sans majuscules ni espaces, pour comparer deux réponses.
+  function answerKey(text) {
+    return text.replace(/\s+/g, '').toLowerCase();
+  }
+
+  // Position de la première mauvaise réponse identique à la bonne ou à une précédente, sinon -1.
+  function twinAnswerIndex(answer, wrongAnswers) {
+    var seen = new Set(isText(answer) ? [answerKey(answer)] : []);
+    return wrongAnswers.findIndex(function (wrong) {
+      if (!isObject(wrong) || !isText(wrong.texte)) return false;
+      var key = answerKey(wrong.texte);
+      if (seen.has(key)) return true;
+      seen.add(key);
+      return false;
+    });
+  }
+
+  function validateWrongAnswers(card, errors) {
+    var list = card.mauvaisesReponses;
+    if (!Array.isArray(list) || list.length === 0 || list.length > MAX_WRONG_ANSWERS) {
+      errors.push('Il faut de 1 à ' + MAX_WRONG_ANSWERS + ' mauvaises réponses.');
+      return;
+    }
+    list.forEach(function (wrong, index) {
+      var label = 'Mauvaise réponse ' + (index + 1) + ' : ';
+      if (!isObject(wrong) || !isText(wrong.texte)) {
+        errors.push(label + 'le texte est obligatoire.');
+      } else if (has(wrong, 'pourquoi') && !isText(wrong.pourquoi)) {
+        errors.push(label + 'le « pourquoi » ne doit pas être vide.');
+      }
+    });
+    if (twinAnswerIndex(card.reponse, list) >= 0) {
+      errors.push('Deux réponses sont identiques.');
+    }
+  }
+
+  function isValidDifficulty(value) {
+    return Number.isInteger(value) && value >= MIN_DIFFICULTY && value <= MAX_DIFFICULTY;
+  }
+
+  function validateFlashcard(card, knownTopicIds) {
+    var errors = [];
+    var warnings = [];
+    if (!isObject(card)) {
+      return { errors: ['La fiche doit être un objet.'], warnings: warnings };
+    }
+    if (typeof card.id !== 'string' || !ID_PATTERN.test(card.id)) {
+      errors.push('L\'identifiant est absent ou invalide (minuscules, chiffres et tirets).');
+    }
+    requiredText(card, 'question', 'La question est obligatoire.', errors);
+    requiredText(card, 'reponse', 'La réponse est obligatoire.', errors);
+    validateWrongAnswers(card, errors);
+    optionalText(card, 'explication', 'L\'explication ne doit pas être vide.', errors);
+    if (!isValidDifficulty(card.difficulte)) {
+      errors.push('La difficulté doit être 1, 2 ou 3.');
+    }
+    validateCardThemes(card.themes, knownTopicIds, errors, warnings);
+    if (has(card, 'motsCles')) validateKeywords(card.motsCles, errors);
+    if (has(card, 'jeu')) validateDeal(card.jeu, errors);
+    return { errors: errors, warnings: warnings };
+  }
+
+  function validateTopics(list) {
+    var errors = [];
+    if (!Array.isArray(list)) {
+      return { errors: ['La liste des thèmes est invalide.'], warnings: [] };
+    }
+    var seen = new Set();
+    list.forEach(function (topic, index) {
+      var label = 'Thème ' + (index + 1) + ' : ';
+      if (!isObject(topic)) {
+        errors.push(label + 'ce n\'est pas un objet.');
+        return;
+      }
+      if (typeof topic.id !== 'string' || !ID_PATTERN.test(topic.id)) {
+        errors.push(label + 'identifiant absent ou invalide.');
+      } else if (seen.has(topic.id)) {
+        errors.push(label + 'identifiant en double (' + topic.id + ').');
+      } else {
+        seen.add(topic.id);
+      }
+      if (!isText(topic.nom)) errors.push(label + 'le nom est obligatoire.');
+      if (has(topic, 'description') && !isText(topic.description)) {
+        errors.push(label + 'la description ne doit pas être vide.');
+      }
+    });
+    return { errors: errors, warnings: [] };
+  }
+
+  // Indices des fiches que l'app ignorerait (invalides, ou id déjà vu).
+  function invalidFlashcardIndexes(cards, knownTopicIds) {
+    var seen = new Set();
+    var invalid = [];
+    cards.forEach(function (card, index) {
+      var bad = validateFlashcard(card, knownTopicIds).errors.length > 0;
+      if (!bad) {
+        if (seen.has(card.id)) bad = true;
+        else seen.add(card.id);
+      }
+      if (bad) invalid.push(index);
+    });
+    return invalid;
+  }
+
+  // --------------------------------------------------------- normalisation
+
+  function normalizeHand(hand) {
+    var result = {};
+    SUITS.forEach(function (suit) {
+      if (!has(hand, suit)) return;
+      var value = hand[suit];
+      var ranks = typeof value === 'string' ? parseRanks(value) : null;
+      result[suit] = ranks === null ? value : sortRanks(ranks).join('');
+    });
+    return result;
+  }
+
+  function normalizeDeal(deal) {
+    var result = {};
+    if (!isObject(deal)) return result;
+    if (has(deal, 'donneur')) result.donneur = deal.donneur;
+    if (has(deal, 'vulnerabilite')) result.vulnerabilite = deal.vulnerabilite;
+    if (isObject(deal.mains)) {
+      var hands = {};
+      SEATS.forEach(function (seat) {
+        if (isObject(deal.mains[seat]) && Object.keys(deal.mains[seat]).length > 0) {
+          hands[seat] = normalizeHand(deal.mains[seat]);
+        }
+      });
+      if (Object.keys(hands).length > 0) result.mains = hands;
+    }
+    if (Array.isArray(deal.encheres) && deal.encheres.length > 0) {
+      result.encheres = deal.encheres.slice();
+    }
+    if (has(deal, 'entame') && deal.entame !== '') result.entame = deal.entame;
+    if (Array.isArray(deal.cartesJouees) && deal.cartesJouees.length > 0) {
+      result.cartesJouees = deal.cartesJouees.slice();
+    }
+    return result;
+  }
+
+  // Les cases laissées entièrement vides ne sont pas des réponses.
+  function normalizeWrongAnswers(list) {
+    if (!Array.isArray(list)) return [];
+    return list.filter(function (wrong) {
+      return isText(wrong.texte) || isText(wrong.pourquoi);
+    }).map(function (wrong) {
+      var result = { texte: wrong.texte };
+      if (isText(wrong.pourquoi)) result.pourquoi = wrong.pourquoi;
+      return result;
+    });
+  }
+
+  function normalizeFlashcard(card) {
+    var result = { id: card.id };
+    if (Array.isArray(card.themes) && card.themes.length > 0) result.themes = card.themes.slice();
+    result.question = card.question;
+    result.reponse = card.reponse;
+    result.mauvaisesReponses = normalizeWrongAnswers(card.mauvaisesReponses);
+    if (isText(card.explication)) result.explication = card.explication;
+    result.difficulte = card.difficulte;
+    if (Array.isArray(card.motsCles) && card.motsCles.length > 0) {
+      result.motsCles = card.motsCles.slice();
+    }
+    var deal = normalizeDeal(card.jeu);
+    if (Object.keys(deal).length > 0) result.jeu = deal;
+    return result;
+  }
+
+  function normalizeTopic(topic) {
+    var result = { id: topic.id, nom: topic.nom };
+    if (isText(topic.description)) result.description = topic.description;
+    return result;
+  }
+
+  function exportFlashcards(list) {
+    return JSON.stringify(list.map(normalizeFlashcard), null, 2) + '\n';
+  }
+
+  function exportTopics(list) {
+    return JSON.stringify(list.map(normalizeTopic), null, 2) + '\n';
+  }
+
+  // ----------------------------------------------------------------- aperçu
+
+  function bidText(code) {
+    if (code === 'passe') return 'Passe';
+    if (code === 'X') return 'Contre';
+    if (code === 'XX') return 'Surcontre';
+    var denomination = code.substring(1);
+    if (denomination === 'SA') return code;
+    return code[0] + (SUIT_SYMBOLS[denomination] || denomination);
+  }
+
+  function cardText(code) {
+    var card = parseCard(code);
+    return card === null ? code : card.rank + SUIT_SYMBOLS[card.suit];
+  }
+
+  function handText(hand) {
+    var parts = [];
+    SUITS.forEach(function (suit) {
+      if (!has(hand, suit)) return;
+      var ranks = typeof hand[suit] === 'string' ? parseRanks(hand[suit]) : null;
+      if (ranks === null) return;
+      var text = ranks.length === 0 ? '—' : sortRanks(ranks).join(' ');
+      parts.push(SUIT_SYMBOLS[suit] + ' ' + text);
+    });
+    return parts.join('  ');
+  }
+
+  // Mêmes lignes que dealTextLines (lib/.../widgets/deal_text.dart).
+  function dealPreviewLines(deal) {
+    var lines = [];
+    if (!isObject(deal)) return lines;
+    var header = [];
+    if (SEAT_NAMES[deal.donneur]) header.push('Donneur : ' + SEAT_NAMES[deal.donneur]);
+    if (VULNERABILITY_NAMES[deal.vulnerabilite]) {
+      header.push('Vulnérabilité : ' + VULNERABILITY_NAMES[deal.vulnerabilite]);
+    }
+    if (header.length > 0) lines.push(header.join(' · '));
+    if (isObject(deal.mains)) {
+      SEATS.forEach(function (seat) {
+        if (isObject(deal.mains[seat])) {
+          lines.push(SEAT_NAMES[seat] + ' : ' + handText(deal.mains[seat]));
+        }
+      });
+    }
+    if (Array.isArray(deal.encheres) && deal.encheres.length > 0) {
+      lines.push('Enchères : ' + deal.encheres.map(bidText).join(' – '));
+    }
+    if (typeof deal.entame === 'string' && deal.entame !== '') {
+      lines.push('Entame : ' + cardText(deal.entame));
+    }
+    if (Array.isArray(deal.cartesJouees) && deal.cartesJouees.length > 0) {
+      lines.push('Puis : ' + deal.cartesJouees.map(cardText).join(' '));
+    }
+    return lines;
+  }
+
+  return {
+    SEATS: SEATS,
+    SUITS: SUITS,
+    RANKS: RANKS,
+    MAX_HAND_SIZE: MAX_HAND_SIZE,
+    MAX_WRONG_ANSWERS: MAX_WRONG_ANSWERS,
+    SHOWN_WRONG_ANSWERS: SHOWN_WRONG_ANSWERS,
+    twinAnswerIndex: twinAnswerIndex,
+    SEAT_NAMES: SEAT_NAMES,
+    SUIT_SYMBOLS: SUIT_SYMBOLS,
+    ID_PATTERN: ID_PATTERN,
+    isText: isText,
+    isValidDifficulty: isValidDifficulty,
+    validateTopics: validateTopics,
+    validateDeal: validateDeal,
+    validateFlashcard: validateFlashcard,
+    invalidFlashcardIndexes: invalidFlashcardIndexes,
+    parseAuction: parseAuction,
+    parseCards: parseCards,
+    parseRanks: parseRanks,
+    dealPreviewLines: dealPreviewLines,
+    normalizeFlashcard: normalizeFlashcard,
+    exportFlashcards: exportFlashcards,
+    exportTopics: exportTopics,
+  };
+});
+
+window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Choisir la bonne ouverture selon les points et la répartition."},{"id":"reponses-1sa","nom":"Réponses à 1 SA","description":"Répondre à l'ouverture d'1 Sans-Atout de son partenaire."},{"id":"conventions","nom":"Conventions","description":"Stayman, Texas et autres enchères conventionnelles."},{"id":"entames","nom":"Entames","description":"Choisir la première carte contre un contrat adverse."}];
+
+// Tous les textes affichés. Les parties entre accolades sont remplacées à l'affichage.
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) {
+    module.exports = factory();
+  } else {
+    root.AtelierTexts = factory();
+  }
+})(typeof window !== 'undefined' ? window : this, function () {
+  return {
+    appName: 'L’atelier de Bridgitte',
+    saved: 'Enregistré',
+    notSaved: 'Non enregistré',
+    storageWarning: 'Attention : cet appareil ne permet pas de garder tes fiches. Elles seront perdues '
+      + 'quand tu fermeras la page. Envoie-les avant de partir.',
+    keptHere: 'Tes fiches sont gardées sur cet appareil.',
+    welcome: {
+      hello: 'Bonjour, je suis Bridgitte ! Je pose des questions de bridge à mes joueurs. '
+        + 'Tu m’aides à en écrire de nouvelles ?',
+      name: 'Comment t’appelles-tu ?',
+      namePlaceholder: 'Ton prénom',
+      create: 'Créer ma première fiche',
+      resume: 'Reprendre un fichier déjà envoyé',
+    },
+    home: {
+      title: 'Mes fiches',
+      completeOne: '1 terminée',
+      completeMany: '{n} terminées',
+      incomplete: '{n} à compléter',
+      done: 'Terminée',
+      todo: 'À compléter',
+      missingOne: 'Il manque {what}',
+      untitled: 'Fiche sans question',
+      edit: 'Modifier',
+      resumeEdit: 'Continuer',
+      duplicate: 'Dupliquer',
+      remove: 'Supprimer',
+      create: '+ Nouvelle fiche',
+      send: 'Envoyer mes fiches',
+      foundOne: '1 fiche retrouvée.',
+      foundMany: '{n} fiches retrouvées.',
+      keptOne: '1 fiche déjà modifiée ici : ta version est gardée.',
+      keptMany: '{n} fiches déjà modifiées ici : tes versions sont gardées.',
+    },
+    missing: {
+      question: 'la question', reponse: 'la bonne réponse', mauvaisesReponses: 'une mauvaise réponse',
+      difficulte: 'le niveau',
+    },
+    confirm: {
+      removeTitle: 'Supprimer cette fiche ?',
+      removeText: 'Elle sera effacée pour de bon.',
+      remove: 'Supprimer',
+      dealerTitle: 'Changer de donneur ?',
+      dealerText: 'Les enchères déjà saisies seront effacées.',
+      dealer: 'Changer',
+      noDealerTitle: 'Enlever le donneur ?',
+      noDealer: 'Enlever',
+      cancel: 'Annuler',
+    },
+    nav: {
+      home: 'Mes fiches',
+      previous: 'Précédent',
+      next: 'Suivant',
+      finish: 'Terminer',
+      step: 'Étape {n} sur 4',
+      steps: ['Question', 'Classement', 'Jeu', 'Aperçu'],
+    },
+    question: {
+      title: 'Quelle est ta question ?',
+      help: 'Écris comme si tu parlais à un ami.',
+      bidHelp: 'Pour une enchère, écris 2C, 2K, 2P, 2T ou 2SA\u00a0: le symbole s’affichera tout seul.',
+      shown: 'Les joueurs verront :',
+      question: 'La question',
+      questionExample: 'Par exemple : ton partenaire ouvre d’1 SA. Tu as 5 cartes à cœur. Que dis-tu ?',
+      answer: 'La bonne réponse',
+      answerExample: 'Par exemple : 2 Carreaux.',
+      wrong: 'Mauvaise réponse {n}',
+      wrongExample: 'Par exemple : 2 Cœurs.',
+      wrongWhy: 'Pourquoi c’est faux ?',
+      wrongWhyExample: 'Par exemple : ce serait le Texas pour les piques.',
+      addWrong: '+ Ajouter une mauvaise réponse',
+      removeWrong: 'Retirer',
+      removeWrongLabel: 'Retirer la mauvaise réponse {n}',
+      shuffled: 'Pour le joueur, les réponses seront mélangées. Tu peux écrire jusqu’à 8 mauvaises réponses : l’app en montrera 3 au hasard.',
+      why: 'Pourquoi ?',
+      optional: '(facultatif)',
+      whyExample: 'Par exemple : c’est le Texas, le partenaire annoncera 2 Cœurs et jouera le coup.',
+    },
+    classify: {
+      title: 'Où ranger cette fiche ?',
+      level: 'Le niveau',
+      levels: ['Débutant', 'Intermédiaire', 'Avancé'],
+      themes: 'Les thèmes',
+      newTheme: 'Proposer un nouveau thème',
+      newThemeExample: 'Par exemple : jeu de la carte',
+      addTheme: 'Ajouter',
+    },
+    deal: {
+      title: 'Le jeu de cartes',
+      ofSeat: { N: 'de Nord', E: 'd’Est', S: 'de Sud', O: 'd’Ouest' },
+      optional: 'Cette étape est facultative : tu peux la passer avec « Suivant ».',
+      parts: { hands: 'Les mains', auction: 'Les enchères', play: 'Les cartes jouées' },
+      empty: 'vide',
+      touch: 'Touche les cartes {ofSeat}.',
+      points: '{count} H',
+      totalPoints: ' ({total} HL)',
+      honorPoint: '{seat} : {count} point d’honneur ({total} HL)',
+      honorPoints: '{seat} : {count} points d’honneur ({total} HL)',
+      full: 'Cette main a déjà 13 cartes.',
+      taken: 'Cette carte est déjà chez un autre joueur.',
+      dealer: 'Le donneur',
+      vulnerability: 'La vulnérabilité',
+      vulnerabilities: { personne: 'Personne', NS: 'Nord-Sud', EO: 'Est-Ouest', tous: 'Tous' },
+      chooseDealer: 'Choisis d’abord le donneur.',
+      turnBefore: 'C’est à',
+      turnAfter: 'de parler.',
+      over: 'Les enchères sont terminées.',
+      highBids: 'Voir les contrats de 4 à 7',
+      pass: 'Passe',
+      double: 'Contre',
+      redouble: 'Surcontre',
+      undoBid: 'Annuler la dernière enchère',
+      playHelp: 'Touche les cartes dans l’ordre où elles sont jouées. La première est l’entame.',
+      trick: 'Pli {number}',
+      tricksDone: 'Les plis joués',
+      wonBy: 'remporté par {seat}',
+      playTurnAfter: 'de jouer.',
+      unknownTurn: 'Termine les enchères ou remplis les mains pour savoir qui joue.',
+      allPlayed: 'Toutes les cartes sont jouées.',
+      positions: ['1re', '2e', '3e', '4e'],
+      ownCard: '{card}, main {ofSeat}',
+      notInHand: '{card}, pas dans la main {ofSeat}',
+      deduced: 'La main {ofSeat} est complétée avec les 13 cartes restantes.',
+      issues: {
+        other: '{card} est dans la main {ofOwner}, mais c’est {seat} qui joue.',
+        missing: '{card} n’est pas dans la main {ofSeat}.',
+      },
+      lead: 'Entame',
+      then: 'Puis',
+      undoPlay: 'Annuler la dernière carte',
+      of: '{rank} de {suit}',
+      heldBy: '{card}, déjà chez {seat}',
+      played: '{card}, déjà jouée',
+      suits: { P: 'pique', C: 'cœur', K: 'carreau', T: 'trèfle', SA: 'sans atout' },
+      ranks: { A: 'As', R: 'Roi', D: 'Dame', V: 'Valet' },
+    },
+    preview: {
+      title: 'Voilà ta fiche',
+      help: 'C’est ce que verront les joueurs.',
+      correction: 'Après avoir répondu, ils verront la correction. Les réponses seront mélangées.',
+      drawn: 'À chaque fois, ils auront le choix entre la bonne réponse et 3 mauvaises tirées au hasard.',
+      right: 'Bonne réponse',
+      wrong: 'Mauvaise réponse',
+      why: 'Pourquoi ?',
+      hand: 'Main {ofSeat}',
+      dealer: 'Donneur : {seat}',
+      vulnerability: 'Vulnérabilité : {value}',
+      auction: 'Enchères',
+    },
+    send: {
+      thanks: 'Merci {name} !',
+      thanksAnonymous: 'Merci !',
+      readyOne: 'Ta fiche terminée est prête à partir.',
+      readyMany: 'Tes {n} fiches terminées sont prêtes à partir.',
+      leftOne: 'Celle à compléter reste ici.',
+      leftMany: 'Les {n} fiches à compléter restent ici.',
+      share: 'Envoyer par mail ou message',
+      download: 'Enregistrer sur mon appareil',
+      fileName: 'Le fichier s’appelle « {name} ». Envoie-le par mail ou par messagerie.',
+      downloaded: 'Le fichier « {name} » est prêt. Envoie-le par mail ou par messagerie.',
+      nothingTitle: 'Pas encore de fiche à envoyer',
+      nothing: 'Aucune fiche n’est terminée. Il faut à chaque fiche une question, une bonne réponse, une mauvaise réponse et un niveau.',
+    },
+    errors: {
+      author: 'Écris ton prénom',
+      question: 'Écris la question',
+      reponse: 'Écris la bonne réponse',
+      mauvaisesReponses: 'Écris au moins une mauvaise réponse',
+      wrongWithoutText: 'Écris la mauvaise réponse qui va avec ce « pourquoi »',
+      sameAnswers: 'Deux réponses sont identiques : change l’une des deux',
+      difficulte: 'Choisis un niveau',
+      file: 'Ce fichier n’a pas été reconnu. Choisis un fichier préparé avec l’atelier.',
+    },
+  };
+});
+
+// Enchères permises par les règles (logique pure).
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) {
+    module.exports = factory(require('./content-rules.js'));
+  } else {
+    root.AtelierAuction = factory(root.ContentRules);
+  }
+})(typeof window !== 'undefined' ? window : this, function (rules) {
+  // Du plus faible au plus fort.
+  var DENOMINATIONS = ['T', 'K', 'C', 'P', 'SA'];
+  var CONTRACTS = [];
+  [1, 2, 3, 4, 5, 6, 7].forEach(function (level) {
+    DENOMINATIONS.forEach(function (denomination) {
+      CONTRACTS.push(level + denomination);
+    });
+  });
+
+  function nextSeat(seat) {
+    return rules.SEATS[(rules.SEATS.indexOf(seat) + 1) % rules.SEATS.length];
+  }
+
+  function isPass(bid) {
+    return bid === 'passe';
+  }
+
+  function isAuctionOver(bids) {
+    if (bids.length < 4) return false;
+    if (bids.every(isPass)) return true;
+    return bids.slice(-3).every(isPass) && bids.some(function (bid) {
+      return CONTRACTS.indexOf(bid) >= 0;
+    });
+  }
+
+  function allowedBids(dealer, bids) {
+    if (!dealer || isAuctionOver(bids)) return [];
+    var highest = -1;
+    var last = -1;
+    bids.forEach(function (bid, index) {
+      highest = Math.max(highest, CONTRACTS.indexOf(bid));
+      if (!isPass(bid)) last = index;
+    });
+    var allowed = ['passe'].concat(CONTRACTS.slice(highest + 1));
+    // Un écart impair désigne une enchère du camp adverse.
+    if (last >= 0 && (bids.length - last) % 2 === 1) {
+      if (CONTRACTS.indexOf(bids[last]) >= 0) allowed.push('X');
+      if (bids[last] === 'X') allowed.push('XX');
+    }
+    return allowed;
+  }
+
+  // Découpe un texte en repérant les enchères (« 2C », « 1 SA »), isolées des autres lettres et
+  // chiffres. Mêmes règles que bid_text_parser.dart dans l'app : les cas de test sont partagés.
+  function splitBids(text) {
+    var pattern = /([1-7])(?:([PCKT])|[ \u00a0]?SA)/g;
+    var attached = /[\p{L}\p{N}]/u;
+    var parts = [];
+    var end = 0;
+    var match = pattern.exec(text);
+    while (match !== null) {
+      var stop = match.index + match[0].length;
+      if (!attached.test(text.charAt(match.index - 1)) && !attached.test(text.charAt(stop))) {
+        if (match.index > end) parts.push(text.slice(end, match.index));
+        var suit = match[2] || null;
+        parts.push({
+          level: match[1], suit: suit, bid: match[1] + (suit ? rules.SUIT_SYMBOLS[suit] : '\u00a0SA'),
+        });
+        end = stop;
+      }
+      match = pattern.exec(text);
+    }
+    if (end < text.length) parts.push(text.slice(end));
+    return parts;
+  }
+
+  return {
+    splitBids: splitBids,
+    CONTRACTS: CONTRACTS, nextSeat: nextSeat, allowedBids: allowedBids, isAuctionOver: isAuctionOver,
+  };
+});
+
+// Composition d'un jeu en cliquant (logique pure). Le brouillon manipule des listes de cartes
+// (« PA », « C10 ») ; le format de l'app n'est reconstruit qu'à la fin.
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) {
+    module.exports = factory(require('./content-rules.js'));
+  } else {
+    root.AtelierDealBuilder = factory(root.ContentRules);
+  }
+})(typeof window !== 'undefined' ? window : this, function (rules) {
+  var HONOR_POINTS = { A: 4, R: 3, D: 2, V: 1 };
+
+  function honorPoints(cards) {
+    return cards.reduce(function (total, card) {
+      return total + (HONOR_POINTS[card.slice(1)] || 0);
+    }, 0);
+  }
+
+  // 1 point par carte à partir de la 5e d'une couleur, quels que soient ses honneurs.
+  function lengthPoints(cards) {
+    return rules.SUITS.reduce(function (total, suit) {
+      var length = cards.filter(function (card) { return card[0] === suit; }).length;
+      return total + Math.max(0, length - 4);
+    }, 0);
+  }
+
+  function handFromApp(hand) {
+    var cards = [];
+    rules.SUITS.forEach(function (suit) {
+      var value = hand && hand[suit];
+      if (value === undefined) return;
+      rules.parseRanks(value).forEach(function (rank) {
+        cards.push(suit + rank);
+      });
+    });
+    return cards;
+  }
+
+  function fromAppDeal(deal) {
+    var source = deal || {};
+    var hands = {};
+    rules.SEATS.forEach(function (seat) {
+      hands[seat] = handFromApp((source.mains || {})[seat]);
+    });
+    return {
+      donneur: source.donneur || null,
+      vulnerabilite: source.vulnerabilite || null,
+      mains: hands,
+      encheres: (source.encheres || []).slice(),
+      entame: source.entame || null,
+      cartesJouees: (source.cartesJouees || []).slice(),
+    };
+  }
+
+  // Dans une main complète, une couleur vide est une chicane ; sinon elle est omise.
+  function handToApp(cards) {
+    var hand = {};
+    rules.SUITS.forEach(function (suit) {
+      var ranks = rules.RANKS.filter(function (rank) { return cards.indexOf(suit + rank) >= 0; });
+      if (ranks.length > 0 || cards.length === rules.MAX_HAND_SIZE) hand[suit] = ranks.join('');
+    });
+    return hand;
+  }
+
+  function toAppDeal(deal) {
+    var result = {};
+    if (deal.donneur) result.donneur = deal.donneur;
+    if (deal.vulnerabilite) result.vulnerabilite = deal.vulnerabilite;
+    var hands = {};
+    rules.SEATS.forEach(function (seat) {
+      if (deal.mains[seat].length > 0) hands[seat] = handToApp(deal.mains[seat]);
+    });
+    if (Object.keys(hands).length > 0) result.mains = hands;
+    if (deal.encheres.length > 0) result.encheres = deal.encheres.slice();
+    if (deal.entame) result.entame = deal.entame;
+    if (deal.cartesJouees.length > 0) result.cartesJouees = deal.cartesJouees.slice();
+    return Object.keys(result).length > 0 ? result : null;
+  }
+
+  function ownerOf(deal, card) {
+    return rules.SEATS.find(function (seat) { return deal.mains[seat].indexOf(card) >= 0; }) || null;
+  }
+
+  function toggleCard(deal, seat, card) {
+    var owner = ownerOf(deal, card);
+    if (owner !== null && owner !== seat) return { deal: deal, refused: 'taken' };
+    var cards = deal.mains[seat];
+    if (owner === null && cards.length >= rules.MAX_HAND_SIZE) return { deal: deal, refused: 'full' };
+    var changed = owner === null
+      ? cards.concat(card)
+      : cards.filter(function (other) { return other !== card; });
+    return { deal: withHand(deal, seat, changed), refused: null };
+  }
+
+  // Toutes les cartes du jeu, par couleur puis de la plus forte à la plus faible.
+  function deck() {
+    var cards = [];
+    rules.SUITS.forEach(function (suit) {
+      rules.RANKS.forEach(function (rank) { cards.push(suit + rank); });
+    });
+    return cards;
+  }
+
+  // Quand trois mains sont complètes : la quatrième et les 13 cartes qui lui reviennent, sinon null.
+  function deduceHand(deal) {
+    var open = rules.SEATS.filter(function (seat) { return deal.mains[seat].length < rules.MAX_HAND_SIZE; });
+    if (open.length !== 1) return null;
+    return {
+      seat: open[0],
+      cards: deck().filter(function (card) { return [null, open[0]].indexOf(ownerOf(deal, card)) >= 0; }),
+    };
+  }
+
+  function withHand(deal, seat, cards) {
+    var hands = Object.assign({}, deal.mains);
+    hands[seat] = cards;
+    return Object.assign({}, deal, { mains: hands });
+  }
+
+  function playCard(deal, card) {
+    if (deal.entame === card || deal.cartesJouees.indexOf(card) >= 0) return deal;
+    if (!deal.entame) return Object.assign({}, deal, { entame: card });
+    return Object.assign({}, deal, { cartesJouees: deal.cartesJouees.concat(card) });
+  }
+
+  function undoPlay(deal) {
+    if (deal.cartesJouees.length > 0) {
+      return Object.assign({}, deal, { cartesJouees: deal.cartesJouees.slice(0, -1) });
+    }
+    return Object.assign({}, deal, { entame: null });
+  }
+
+  return {
+    fromAppDeal: fromAppDeal, toAppDeal: toAppDeal,
+    honorPoints: honorPoints, lengthPoints: lengthPoints,
+    deck: deck, deduceHand: deduceHand, withHand: withHand,
+    toggleCard: toggleCard, ownerOf: ownerOf, playCard: playCard, undoPlay: undoPlay,
+  };
+});
+
+// Plis : qui joue chaque carte, qui gagne, et si la carte vient de la bonne main (logique pure).
+// Tout est déduit du jeu : le format de l'app ne garde que la suite des cartes jouées.
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) {
+    module.exports = factory(require('./content-rules.js'), require('./auction.js'),
+      require('./deal-builder.js'));
+  } else {
+    root.AtelierPlay = factory(root.ContentRules, root.AtelierAuction, root.AtelierDealBuilder);
+  }
+})(typeof window !== 'undefined' ? window : this, function (rules, auction, builder) {
+  var TRICK_SIZE = 4;
+  var DECK_SIZE = 52;
+
+  // Siège situé `count` places après `seat` (count peut être négatif).
+  function seatAfter(seat, count) {
+    return rules.SEATS[(rules.SEATS.indexOf(seat) + count + TRICK_SIZE) % TRICK_SIZE];
+  }
+
+  function contractOf(dealer, bids) {
+    if (!dealer || !auction.isAuctionOver(bids)) return null;
+    var calls = bids.map(function (bid, index) {
+      return { bid: bid, trump: bid.slice(1), seat: seatAfter(dealer, index % TRICK_SIZE), side: index % 2 };
+    }).filter(function (call) { return auction.CONTRACTS.indexOf(call.bid) >= 0; });
+    if (calls.length === 0) return null;
+    var last = calls[calls.length - 1];
+    var first = calls.find(function (call) {
+      return call.side === last.side && call.trump === last.trump;
+    });
+    return { bid: last.bid, trump: last.trump, declarer: first.seat };
+  }
+
+  // Place (0 à 3) de la carte gagnante, ou -1 si l'atout inconnu empêche de trancher.
+  function winningIndex(cards, trump) {
+    var led = cards[0][0];
+    var followed = cards.every(function (card) { return card[0] === led; });
+    if (trump === null && !followed) return -1;
+    var suit = cards.some(function (card) { return card[0] === trump; }) ? trump : led;
+    var best = -1;
+    cards.forEach(function (card, index) {
+      if (card[0] !== suit) return;
+      if (best < 0 || rules.RANKS.indexOf(card.slice(1)) < rules.RANKS.indexOf(cards[best].slice(1))) {
+        best = index;
+      }
+    });
+    return best;
+  }
+
+  // Premier joueur du pli, d'après la première carte qui est dans une main.
+  function leaderFromHands(deal, cards) {
+    var index = cards.findIndex(function (card) { return builder.ownerOf(deal, card) !== null; });
+    return index < 0 ? null : seatAfter(builder.ownerOf(deal, cards[index]), -index);
+  }
+
+  function issueOf(deal, card, seat) {
+    if (seat === null) return null;
+    var owner = builder.ownerOf(deal, card);
+    if (owner === seat) return null;
+    if (owner !== null) return { type: 'other', owner: owner };
+    return deal.mains[seat].length === rules.MAX_HAND_SIZE ? { type: 'missing' } : null;
+  }
+
+  function playedCards(deal) {
+    return (deal.entame ? [deal.entame] : []).concat(deal.cartesJouees);
+  }
+
+  // Cartes que le joueur dont c'est le tour peut jouer : celles de sa main si elle est complète, sinon
+  // toutes celles qui ne sont pas chez un autre. Joueur inconnu : toutes les cartes non jouées.
+  function playable(deal) {
+    var played = playedCards(deal);
+    var left = builder.deck().filter(function (card) { return played.indexOf(card) < 0; });
+    var turn = analyse(deal).turn;
+    if (turn === null) return left;
+    var hand = deal.mains[turn];
+    var own = left.filter(function (card) { return hand.indexOf(card) >= 0; });
+    if (hand.length === rules.MAX_HAND_SIZE && own.length > 0) return own;
+    return left.filter(function (card) { return [null, turn].indexOf(builder.ownerOf(deal, card)) >= 0; });
+  }
+
+  function analyse(deal) {
+    var contract = contractOf(deal.donneur, deal.encheres);
+    var trump = contract && contract.trump;
+    var leader = contract && seatAfter(contract.declarer, 1);
+    var played = playedCards(deal);
+    var tricks = [];
+    var turn = leader;
+    for (var start = 0; start < played.length; start += TRICK_SIZE) {
+      var cards = played.slice(start, start + TRICK_SIZE);
+      var first = leader || leaderFromHands(deal, cards);
+      var winner = null;
+      if (cards.length === TRICK_SIZE && first !== null) {
+        var index = winningIndex(cards, trump);
+        winner = index < 0 ? null : seatAfter(first, index);
+        leader = winner;
+        turn = winner;
+      } else {
+        leader = null;
+        turn = first === null || cards.length === TRICK_SIZE ? null : seatAfter(first, cards.length);
+      }
+      tricks.push({ cards: describeCards(deal, cards, first), winner: winner });
+    }
+    return { tricks: tricks, turn: played.length >= DECK_SIZE ? null : turn };
+  }
+
+  function describeCards(deal, cards, first) {
+    return cards.map(function (card, index) {
+      var seat = first === null ? null : seatAfter(first, index);
+      return { card: card, seat: seat, issue: issueOf(deal, card, seat) };
+    });
+  }
+
+  return { TRICK_SIZE: TRICK_SIZE, contractOf: contractOf, analyse: analyse, playedCards: playedCards, playable: playable };
+});
+
+// État de l'atelier et ses transformations (logique pure : aucune modification en place).
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) {
+    module.exports = factory(require('./content-rules.js'), require('./texts.js'),
+      require('./auction.js'), require('./deal-builder.js'), require('./play.js'));
+  } else {
+    root.AtelierStore = factory(root.ContentRules, root.AtelierTexts, root.AtelierAuction,
+      root.AtelierDealBuilder, root.AtelierPlay);
+  }
+})(typeof window !== 'undefined' ? window : this, function (rules, texts, auction, builder, play) {
+  var ID_ALPHABET = 'abcdefghijklmnopqrstuvwxyz0123456789';
+  var ID_LENGTH = 8;
+  // Les champs exigés pour quitter chaque étape.
+  var STEP_FIELDS = { 1: ['question', 'reponse', 'mauvaisesReponses'], 2: ['difficulte'] };
+
+  function createState(options) {
+    return {
+      appThemes: options.appThemes, author: '', cards: [], proposedThemes: [], screen: 'home',
+      editing: null, confirm: null, errors: {}, message: null, success: false,
+      storageAvailable: true, send: null,
+    };
+  }
+
+  function assign(object, changes) {
+    return Object.assign({}, object, changes);
+  }
+
+  // Sans accents ni majuscules, pour comparer deux noms.
+  function plain(text) {
+    return String(text).normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
+      .replace(/\s+/g, ' ').trim();
+  }
+
+  function slug(text) {
+    return plain(text).replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+  }
+
+  function newId(author, random) {
+    var suffix = '';
+    for (var i = 0; i < ID_LENGTH; i += 1) {
+      suffix += ID_ALPHABET[Math.floor(random() * ID_ALPHABET.length)];
+    }
+    return (slug(author) || 'fiche') + '-' + suffix;
+  }
+
+  function isBlank(value) {
+    return typeof value !== 'string' || value.trim() === '';
+  }
+
+  function emptyWrong() {
+    return { texte: '', pourquoi: '' };
+  }
+
+  function isBlankWrong(wrong) {
+    return isBlank(wrong.texte) && isBlank(wrong.pourquoi);
+  }
+
+  // Ce qui empêche d'utiliser les mauvaises réponses, ou null. `index` : la case à corriger ;
+  // `error` : la clé du message dans texts.errors.
+  function wrongAnswerIssue(card) {
+    var list = card.mauvaisesReponses;
+    if (list.every(isBlankWrong)) return { index: 0, error: 'mauvaisesReponses' };
+    var orphan = list.findIndex(function (wrong) {
+      return isBlank(wrong.texte) && !isBlank(wrong.pourquoi);
+    });
+    if (orphan >= 0) return { index: orphan, error: 'wrongWithoutText' };
+    var twin = rules.twinAnswerIndex(card.reponse, list);
+    return twin >= 0 ? { index: twin, error: 'sameAnswers' } : null;
+  }
+
+  function cardStatus(card) {
+    var missing = [];
+    if (isBlank(card.question)) missing.push('question');
+    if (isBlank(card.reponse)) missing.push('reponse');
+    if (wrongAnswerIssue(card)) missing.push('mauvaisesReponses');
+    if (!rules.isValidDifficulty(card.difficulte)) missing.push('difficulte');
+    var complete = missing.length === 0
+      && rules.validateFlashcard(rules.normalizeFlashcard(card), []).errors.length === 0;
+    return { complete: complete, missing: missing };
+  }
+
+  // Un jeu absent, ou bien formé selon les règles de l'app (les jeux partiels le sont).
+  function isSoundDeal(jeu) {
+    if (jeu === undefined) return true;
+    var errors = [];
+    rules.validateDeal(jeu, errors);
+    return errors.length === 0;
+  }
+
+  function isOptionalString(value) {
+    return value === undefined || typeof value === 'string';
+  }
+
+  // Mauvaises réponses relues, ou null si elles sont abîmées. Une fiche d'avant le QCM n'en a
+  // pas : elle reçoit une case à remplir.
+  function toWrongAnswers(raw) {
+    if (raw === undefined) return [emptyWrong()];
+    if (!Array.isArray(raw) || !raw.every(function (wrong) {
+      return wrong !== null && typeof wrong === 'object'
+        && isOptionalString(wrong.texte) && isOptionalString(wrong.pourquoi);
+    })) return null;
+    if (raw.length === 0) return [emptyWrong()];
+    return raw.map(function (wrong) {
+      return { texte: wrong.texte || '', pourquoi: wrong.pourquoi || '' };
+    });
+  }
+
+  // Fiche relue (sauvegarde ou fichier), ou null si ce n'en est pas une ou si elle est abîmée.
+  function toCard(raw) {
+    if (raw === null || typeof raw !== 'object' || typeof raw.id !== 'string' || raw.id === ''
+      || typeof raw.question !== 'string' || typeof raw.reponse !== 'string'
+      || !isOptionalString(raw.explication)
+      || !isSoundDeal(raw.jeu)) {
+      return null;
+    }
+    var wrongAnswers = toWrongAnswers(raw.mauvaisesReponses);
+    if (wrongAnswers === null) return null;
+    var card = {
+      id: raw.id,
+      themes: Array.isArray(raw.themes)
+        ? raw.themes.filter(function (id) { return typeof id === 'string'; }) : [],
+      question: raw.question,
+      reponse: raw.reponse,
+      mauvaisesReponses: wrongAnswers,
+      explication: raw.explication || '',
+      difficulte: typeof raw.difficulte === 'number' ? raw.difficulte : null,
+    };
+    if (raw.jeu !== undefined) card.jeu = raw.jeu;
+    return card;
+  }
+
+  function isTheme(theme) {
+    return theme !== null && typeof theme === 'object' && typeof theme.id === 'string'
+      && rules.ID_PATTERN.test(theme.id) && typeof theme.nom === 'string' && theme.nom !== '';
+  }
+
+  // Thème de l'app ou déjà proposé portant ce nom.
+  function findTheme(state, name) {
+    return state.appThemes.concat(state.proposedThemes).find(function (theme) {
+      return plain(theme.nom) === plain(name);
+    });
+  }
+
+  function findCard(state, id) {
+    return state.cards.find(function (card) { return card.id === id; });
+  }
+
+  function freshId(state, random) {
+    var id = newId(state.author, random);
+    while (findCard(state, id)) id = newId(state.author, random);
+    return id;
+  }
+
+  function open(state, id) {
+    return assign(state, {
+      screen: 'edit', editing: { id: id, step: 1, part: 'hands', seat: 'S' }, errors: {},
+    });
+  }
+
+  function isEmpty(card) {
+    return isBlank(card.question) && isBlank(card.reponse) && isBlank(card.explication)
+      && card.mauvaisesReponses.every(isBlankWrong)
+      && card.difficulte === null && card.themes.length === 0 && !card.jeu;
+  }
+
+  function showHome(state) {
+    return assign(state, { screen: 'home', editing: null, confirm: null, errors: {}, send: null });
+  }
+
+  // La fiche quittée sans rien y avoir mis est retirée.
+  function goHome(state) {
+    var editing = state.editing;
+    var cards = editing
+      ? state.cards.filter(function (card) { return card.id !== editing.id || !isEmpty(card); })
+      : state.cards;
+    return showHome(assign(state, { cards: cards }));
+  }
+
+  function changeCard(state, change) {
+    return assign(state, {
+      cards: state.cards.map(function (card) {
+        return card.id === state.editing.id ? change(card) : card;
+      }),
+    });
+  }
+
+  function currentDeal(state) {
+    return builder.fromAppDeal(findCard(state, state.editing.id).jeu);
+  }
+
+  function changeDeal(state, change) {
+    var deal = currentDeal(state);
+    var next = change(deal);
+    if (next === deal) return state;
+    return changeCard(state, function (card) {
+      var result = assign(card, {});
+      var jeu = builder.toAppDeal(next);
+      if (jeu) result.jeu = jeu;
+      else delete result.jeu;
+      return result;
+    });
+  }
+
+  function withoutError(state, field) {
+    var errors = assign(state.errors, {});
+    delete errors[field];
+    return assign(state, { errors: errors });
+  }
+
+  function stepErrors(card, step) {
+    var fields = STEP_FIELDS[step] || [];
+    var errors = {};
+    cardStatus(card).missing.forEach(function (field) {
+      if (fields.indexOf(field) < 0) return;
+      var key = field === 'mauvaisesReponses' ? wrongAnswerIssue(card).error : field;
+      errors[field] = texts.errors[key];
+    });
+    return errors;
+  }
+
+  function nextStep(state) {
+    var step = state.editing.step;
+    var errors = stepErrors(findCard(state, state.editing.id), step);
+    if (Object.keys(errors).length > 0) return assign(state, { errors: errors });
+    return assign(state, {
+      editing: assign(state.editing, { step: Math.min(step + 1, 4) }), errors: {},
+    });
+  }
+
+  function previousStep(state) {
+    if (state.editing.step === 1) return goHome(state);
+    return assign(state, {
+      editing: assign(state.editing, { step: state.editing.step - 1 }), errors: {},
+    });
+  }
+
+  function changeWrongAnswers(state, change) {
+    return changeCard(withoutError(state, 'mauvaisesReponses'), function (card) {
+      return assign(card, { mauvaisesReponses: change(card.mauvaisesReponses) });
+    });
+  }
+
+  function setThemes(state, change) {
+    return changeCard(state, function (card) {
+      return assign(card, { themes: change(card.themes) });
+    });
+  }
+
+  function checkTheme(state, id) {
+    return setThemes(state, function (themes) {
+      return themes.indexOf(id) >= 0 ? themes : themes.concat(id);
+    });
+  }
+
+  function proposeTheme(state, name) {
+    var nom = String(name).trim();
+    if (nom === '') return state;
+    var existing = findTheme(state, nom);
+    if (existing) return checkTheme(state, existing.id);
+    var base = slug(nom) || 'theme';
+    var taken = state.appThemes.concat(state.proposedThemes).map(function (theme) { return theme.id; });
+    var id = base;
+    for (var i = 2; taken.indexOf(id) >= 0; i += 1) id = base + '-' + i;
+    var proposed = state.proposedThemes.concat({ id: id, nom: nom });
+    return checkTheme(assign(state, { proposedThemes: proposed }), id);
+  }
+
+  function confirm(state) {
+    var asked = state.confirm;
+    var closed = assign(state, { confirm: null });
+    if (!asked) return closed;
+    if (asked.type === 'delete') {
+      return assign(closed, {
+        cards: state.cards.filter(function (card) { return card.id !== asked.id; }),
+      });
+    }
+    return changeDeal(closed, function (deal) {
+      return assign(deal, { donneur: asked.value, encheres: [] });
+    });
+  }
+
+  // Toucher à nouveau le choix en cours l'enlève.
+  function toggled(current, value) {
+    return current === value ? null : value;
+  }
+
+  // Les enchères dépendent du donneur : les effacer demande confirmation.
+  function setDealer(state, value) {
+    var deal = currentDeal(state);
+    var donneur = toggled(deal.donneur, value);
+    if (deal.encheres.length > 0) return assign(state, { confirm: { type: 'dealer', value: donneur } });
+    return changeDeal(state, function () { return assign(deal, { donneur: donneur }); });
+  }
+
+  // Retient la main déduite et son contenu d'avant, pour pouvoir la rendre (null : aucune).
+  function setDeduced(state, deduced) {
+    return assign(state, { editing: assign(state.editing, { deduced: deduced }) });
+  }
+
+  // Donne à la quatrième main les 13 cartes restantes.
+  function completeHand(state, found) {
+    var before = currentDeal(state).mains[found.seat];
+    var next = changeDeal(state, function (deal) { return builder.withHand(deal, found.seat, found.cards); });
+    return assign(setDeduced(next, { seat: found.seat, cards: before }), {
+      message: texts.deal.deduced.replace('{ofSeat}', texts.deal.ofSeat[found.seat]), success: true,
+    });
+  }
+
+  // Une carte retirée : la main déduite d'elle n'est plus sûre et reprend son contenu d'avant, sauf si
+  // c'est elle qu'on modifie.
+  function releaseHand(state, seat) {
+    var deduced = state.editing.deduced;
+    if (!deduced) return state;
+    var next = deduced.seat === seat ? state : changeDeal(state, function (deal) {
+      return builder.withHand(deal, deduced.seat, deduced.cards);
+    });
+    return setDeduced(next, null);
+  }
+
+  function toggleCard(state, card) {
+    var seat = state.editing.seat;
+    var deal = currentDeal(state);
+    var result = builder.toggleCard(deal, seat, card);
+    if (result.refused) return assign(state, { message: texts.deal[result.refused] });
+    var next = changeDeal(state, function () { return result.deal; });
+    var size = result.deal.mains[seat].length;
+    if (size < deal.mains[seat].length) return releaseHand(next, seat);
+    var found = size === rules.MAX_HAND_SIZE ? builder.deduceHand(result.deal) : null;
+    return found ? completeHand(next, found) : next;
+  }
+
+  function setSeat(state, seat) {
+    var next = assign(state, { editing: assign(state.editing, { seat: seat }) });
+    var found = builder.deduceHand(currentDeal(next));
+    return found && found.seat === seat ? completeHand(next, found) : next;
+  }
+
+  var handlers = {
+    setAuthor: function (state, action) {
+      return assign(withoutError(state, 'author'), { author: action.value });
+    },
+    newCard: function (state, action) {
+      // Le prénom n'est exigé qu'à la première visite.
+      if (state.cards.length === 0 && isBlank(state.author)) {
+        return assign(state, { errors: { author: texts.errors.author } });
+      }
+      var id = freshId(state, action.random);
+      var card = {
+        id: id, themes: [], question: '', reponse: '', mauvaisesReponses: [emptyWrong()],
+        explication: '', difficulte: null,
+      };
+      return open(assign(state, { cards: state.cards.concat(card) }), id);
+    },
+    editCard: function (state, action) {
+      return findCard(state, action.id) ? open(state, action.id) : state;
+    },
+    duplicateCard: function (state, action) {
+      var cards = [];
+      state.cards.forEach(function (card) {
+        cards.push(card);
+        if (card.id !== action.id) return;
+        var copy = JSON.parse(JSON.stringify(card));
+        copy.id = freshId(state, action.random);
+        cards.push(copy);
+      });
+      return assign(state, { cards: cards });
+    },
+    askDelete: function (state, action) {
+      return assign(state, { confirm: { type: 'delete', id: action.id } });
+    },
+    confirm: confirm,
+    cancel: function (state) { return assign(state, { confirm: null }); },
+    goHome: goHome,
+    openSend: function (state, action) {
+      return assign(goHome(state), {
+        screen: 'send', send: { date: action.date, canShare: action.canShare },
+      });
+    },
+    notifySuccess: function (state, action) {
+      return assign(state, { message: action.message, success: true });
+    },
+    storageUnavailable: function (state) { return assign(state, { storageAvailable: false }); },
+    setText: function (state, action) {
+      return changeCard(withoutError(state, action.field), function (card) {
+        var result = assign(card, {});
+        result[action.field] = action.value;
+        return result;
+      });
+    },
+    addWrong: function (state) {
+      return changeWrongAnswers(state, function (list) {
+        return list.length < rules.MAX_WRONG_ANSWERS ? list.concat(emptyWrong()) : list;
+      });
+    },
+    removeWrong: function (state, action) {
+      return changeWrongAnswers(state, function (list) {
+        return list.length > 1
+          ? list.filter(function (wrong, index) { return index !== action.index; })
+          : list;
+      });
+    },
+    setWrong: function (state, action) {
+      return changeWrongAnswers(state, function (list) {
+        return list.map(function (wrong, index) {
+          if (index !== action.index) return wrong;
+          var result = assign(wrong, {});
+          result[action.field] = action.value;
+          return result;
+        });
+      });
+    },
+    setDifficulty: function (state, action) {
+      return changeCard(withoutError(state, 'difficulte'), function (card) {
+        return assign(card, { difficulte: action.value });
+      });
+    },
+    toggleTheme: function (state, action) {
+      return setThemes(state, function (themes) {
+        return themes.indexOf(action.id) >= 0
+          ? themes.filter(function (id) { return id !== action.id; })
+          : themes.concat(action.id);
+      });
+    },
+    proposeTheme: function (state, action) { return proposeTheme(state, action.name); },
+    next: nextStep,
+    previous: previousStep,
+    finish: goHome,
+    setPart: function (state, action) {
+      return assign(state, { editing: assign(state.editing, { part: action.part }) });
+    },
+    setSeat: function (state, action) { return setSeat(state, action.seat); },
+    toggleCard: function (state, action) { return toggleCard(state, action.card); },
+    setDealer: function (state, action) { return setDealer(state, action.value); },
+    setVulnerability: function (state, action) {
+      return changeDeal(state, function (deal) {
+        return assign(deal, { vulnerabilite: toggled(deal.vulnerabilite, action.value) });
+      });
+    },
+    bid: function (state, action) {
+      return changeDeal(state, function (deal) {
+        if (auction.allowedBids(deal.donneur, deal.encheres).indexOf(action.bid) < 0) return deal;
+        return assign(deal, { encheres: deal.encheres.concat(action.bid) });
+      });
+    },
+    undoBid: function (state) {
+      return changeDeal(state, function (deal) {
+        return assign(deal, { encheres: deal.encheres.slice(0, -1) });
+      });
+    },
+    playCard: function (state, action) {
+      return changeDeal(state, function (deal) {
+        return play.playable(deal).indexOf(action.card) < 0 ? deal : builder.playCard(deal, action.card);
+      });
+    },
+    undoPlay: function (state) { return changeDeal(state, builder.undoPlay); },
+  };
+
+  function update(state, action) {
+    if (!Object.prototype.hasOwnProperty.call(handlers, action.type)) return state;
+    // Un message ne reste affiché que jusqu'à l'action suivante.
+    return handlers[action.type](assign(state, { message: null, success: false }), action);
+  }
+
+  function serialize(state) {
+    return JSON.stringify({
+      author: state.author, cards: state.cards, proposedThemes: state.proposedThemes,
+    });
+  }
+
+  // Contenu d'une sauvegarde, ou null si elle est illisible.
+  function readSaved(text) {
+    var saved;
+    try {
+      saved = JSON.parse(text);
+    } catch (error) {
+      return null;
+    }
+    if (saved === null || typeof saved !== 'object' || !Array.isArray(saved.cards)) return null;
+    return {
+      author: typeof saved.author === 'string' ? saved.author : '',
+      cards: saved.cards.map(toCard).filter(Boolean),
+      proposedThemes: Array.isArray(saved.proposedThemes) ? saved.proposedThemes.filter(isTheme) : [],
+    };
+  }
+
+  // Un thème proposé que l'app a adopté n'est plus « proposé » ; les fiches suivent son identifiant.
+  function settleThemes(saved, appThemes) {
+    var adopted = new Map();
+    var proposed = saved.proposedThemes.filter(function (theme) {
+      var known = findTheme({ appThemes: appThemes, proposedThemes: [] }, theme.nom)
+        || appThemes.find(function (other) { return other.id === theme.id; });
+      if (known) adopted.set(theme.id, known.id);
+      return !known;
+    });
+    if (adopted.size === 0) return saved;
+    return assign(saved, {
+      proposedThemes: proposed,
+      cards: saved.cards.map(function (card) {
+        var themes = card.themes.map(function (id) { return adopted.get(id) || id; });
+        return assign(card, { themes: Array.from(new Set(themes)) });
+      }),
+    });
+  }
+
+  function restore(text, options) {
+    var state = createState(options);
+    var saved = readSaved(text);
+    if (saved === null) return state;
+    saved.cards = saved.cards.filter(function (card) { return !isEmpty(card); });
+    return assign(state, settleThemes(saved, state.appThemes));
+  }
+
+  // Un autre onglet a sauvegardé : on reprend ses données sans changer d'écran.
+  function syncFromStorage(state, text) {
+    var saved = readSaved(text);
+    if (saved === null) return state;
+    var next = assign(state, settleThemes(saved, state.appThemes));
+    return next.editing && !findCard(next, next.editing.id) ? showHome(next) : next;
+  }
+
+  return {
+    createState: createState, update: update, cardStatus: cardStatus, newId: newId,
+    serialize: serialize, restore: restore,
+    syncFromStorage: syncFromStorage, slug: slug, toCard: toCard, isTheme: isTheme,
+    findTheme: findTheme, wrongAnswerIssue: wrongAnswerIssue,
+  };
+});
+
+// Fichier envoyé à l'auteur de l'app, et sa reprise (logique pure).
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) {
+    module.exports = factory(require('./content-rules.js'), require('./texts.js'), require('./store.js'));
+  } else {
+    root.AtelierExchange = factory(root.ContentRules, root.AtelierTexts, root.AtelierStore);
+  }
+})(typeof window !== 'undefined' ? window : this, function (rules, texts, store) {
+  var FORMAT = 'atelier-bridgitte';
+  var VERSION = 1;
+
+  // Extension .txt : le menu de partage des navigateurs refuse les autres.
+  function fileName(author, date) {
+    return 'fiches-' + (store.slug(author) || 'fiche') + '-' + date + '.txt';
+  }
+
+  function buildFile(state, date) {
+    var cards = state.cards.filter(function (card) { return store.cardStatus(card).complete; })
+      .map(rules.normalizeFlashcard);
+    var themes = state.proposedThemes.filter(function (theme) {
+      return cards.some(function (card) { return (card.themes || []).indexOf(theme.id) >= 0; });
+    }).map(function (theme) {
+      return { id: theme.id, nom: theme.nom };
+    });
+    var content = {
+      format: FORMAT, version: VERSION, auteur: state.author, date: date, themes: themes, fiches: cards,
+    };
+    return {
+      name: fileName(state.author, date),
+      content: JSON.stringify(content, null, 2) + '\n',
+      count: cards.length,
+      excluded: state.cards.length - cards.length,
+    };
+  }
+
+  // Contenu brut du fichier, ou null si ce n'est pas un fichier de l'atelier.
+  function parse(content) {
+    var file;
+    try {
+      file = JSON.parse(content);
+    } catch (error) {
+      return null;
+    }
+    if (file === null || typeof file !== 'object' || file.format !== FORMAT
+      || file.version !== VERSION || !Array.isArray(file.fiches)) {
+      return null;
+    }
+    return file;
+  }
+
+  // Contenu relu pour l'atelier, ou null si le fichier ou une de ses fiches est abîmé.
+  function read(content) {
+    var file = parse(content);
+    if (file === null) return null;
+    var cards = file.fiches.map(store.toCard);
+    if (cards.indexOf(null) >= 0) return null;
+    return {
+      author: typeof file.auteur === 'string' ? file.auteur : '',
+      themes: Array.isArray(file.themes) ? file.themes.filter(store.isTheme) : [],
+      cards: cards,
+    };
+  }
+
+  // La phrase qui annonce `count` fiches, ou rien quand il n'y en a pas.
+  function sentence(count, one, many) {
+    if (count === 0) return '';
+    return count === 1 ? one : many.replace('{n}', count);
+  }
+
+  function report(found, kept) {
+    return [
+      sentence(found, texts.home.foundOne, texts.home.foundMany),
+      sentence(kept, texts.home.keptOne, texts.home.keptMany),
+    ].filter(Boolean).join(' ');
+  }
+
+  // Ajoute les thèmes du fichier aux thèmes proposés. `renamed` associe l'identifiant d'un thème
+  // du fichier à celui du thème de même nom déjà connu.
+  function mergeThemes(state, themes) {
+    var proposed = state.proposedThemes.slice();
+    var renamed = new Map();
+    themes.forEach(function (theme) {
+      var known = store.findTheme(
+        { appThemes: state.appThemes, proposedThemes: proposed }, theme.nom);
+      if (known) renamed.set(theme.id, known.id);
+      else if (!proposed.some(function (other) { return other.id === theme.id; })) {
+        proposed.push({ id: theme.id, nom: theme.nom });
+      }
+    });
+    return { proposed: proposed, renamed: renamed };
+  }
+
+  // Ce que la fiche contient, pour comparer deux versions : l'ordre des thèmes ne compte pas.
+  function fingerprint(card) {
+    var normalized = rules.normalizeFlashcard(card);
+    if (normalized.themes) normalized.themes.sort();
+    return JSON.stringify(normalized);
+  }
+
+  // Ajoute les fiches inconnues. Une fiche déjà ici garde sa version locale ; `kept` compte
+  // celles dont le fichier proposait une version différente.
+  function mergeCards(own, incoming, renamed) {
+    var cards = own.slice();
+    var kept = 0;
+    incoming.forEach(function (card) {
+      var themes = card.themes.map(function (id) { return renamed.get(id) || id; });
+      var received = Object.assign({}, card, { themes: themes });
+      var local = cards.find(function (other) { return other.id === card.id; });
+      if (!local) cards.push(received);
+      else if (fingerprint(local) !== fingerprint(received)) kept += 1;
+    });
+    return { cards: cards, kept: kept };
+  }
+
+  function resume(state, content) {
+    var file = read(content);
+    if (file === null) {
+      return Object.assign({}, state, { message: texts.errors.file, success: false });
+    }
+    var themes = mergeThemes(state, file.themes);
+    var merged = mergeCards(state.cards, file.cards, themes.renamed);
+    return Object.assign({}, state, {
+      author: state.author.trim() ? state.author : file.author,
+      cards: merged.cards,
+      proposedThemes: themes.proposed, screen: 'home', editing: null, confirm: null, errors: {},
+      message: report(file.cards.length - merged.kept, merged.kept), success: true, send: null,
+    });
+  }
+
+  return {
+    fileName: fileName, buildFile: buildFile, parse: parse, fingerprint: fingerprint, resume: resume,
+  };
+});
+
+// Un rendu HTML par écran (logique pure). Tout texte saisi ou lu dans un fichier passe par esc().
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) {
+    module.exports = factory(require('./content-rules.js'), require('./texts.js'),
+      require('./auction.js'), require('./deal-builder.js'), require('./play.js'),
+      require('./store.js'), require('./exchange.js'));
+  } else {
+    root.AtelierViews = factory(root.ContentRules, root.AtelierTexts, root.AtelierAuction,
+      root.AtelierDealBuilder, root.AtelierPlay, root.AtelierStore, root.AtelierExchange);
+  }
+})(typeof window !== 'undefined' ? window : this, function (rules, texts, auction, builder, play, store, exchange) {
+  // Nombre de contrats affichés d'emblée (paliers 1 à 3).
+  var LOW_CONTRACTS = 15;
+  var ENTITIES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', '\'': '&#39;' };
+
+  function esc(value) {
+    return String(value).replace(/[&<>"']/g, function (char) { return ENTITIES[char]; });
+  }
+
+  function fill(template, values) {
+    return template.replace(/\{(\w+)\}/g, function (all, key) { return values[key]; });
+  }
+
+  function suitClass(suit) {
+    return suit === 'C' || suit === 'K' ? ' rouge' : '';
+  }
+
+  function symbol(suit) {
+    return '<span class="symbole' + suitClass(suit) + '">' + rules.SUIT_SYMBOLS[suit] + '</span>';
+  }
+
+  // Attributs : true -> présent sans valeur ; false, null ou undefined -> absent.
+  function attributes(values) {
+    return Object.keys(values).map(function (name) {
+      var value = values[name];
+      if (value === false || value === null || value === undefined) return '';
+      return value === true ? ' ' + name : ' ' + name + '="' + esc(value) + '"';
+    }).join('');
+  }
+
+  // `label` est du HTML déjà échappé.
+  function button(action, label, values) {
+    return '<button type="button"' + attributes(Object.assign({ 'data-action': action }, values))
+      + '>' + label + '</button>';
+  }
+
+  function bridgitte(size) {
+    return '<svg class="bridgitte" width="' + size + '" height="' + size + '" viewBox="0 0 100 100" role="img" aria-label="Bridgitte">'
+      + '<ellipse cx="50" cy="97" rx="45" ry="25" fill="#6650c8"/><circle cx="50" cy="15" r="12" fill="#b8b8c4"/>'
+      + '<circle cx="50" cy="46" r="33" fill="#b8b8c4"/><circle cx="50" cy="52" r="29" fill="#f5d0b0"/>'
+      + '<circle cx="33" cy="62" r="5" fill="#ee90a8"/><circle cx="67" cy="62" r="5" fill="#ee90a8"/>'
+      + '<g fill="none" stroke="#4a4458" stroke-width="2"><circle cx="39" cy="50" r="8"/><circle cx="61" cy="50" r="8"/>'
+      + '<path d="M47 50h6"/><path d="M41 67q9 7 18 0" stroke-width="2.5" stroke-linecap="round"/></g>'
+      + '<circle cx="39" cy="50" r="2.2" fill="#4a4458"/><circle cx="61" cy="50" r="2.2" fill="#4a4458"/>'
+      + '<g stroke="#4a4458" fill="#fff"><rect x="65" y="66" width="19" height="27" rx="2" transform="rotate(-14 74 90)"/>'
+      + '<rect x="70" y="66" width="19" height="27" rx="2" transform="rotate(9 79 90)"/></g>'
+      + '<path d="M80 85l-6-6c-3-4 3-8 6-3 3-5 9-1 6 3z" fill="#b3261e"/></svg>';
+  }
+
+  function header(aside) {
+    return '<header class="tete">' + bridgitte(38) + '<strong>' + esc(texts.appName) + '</strong>'
+      + '<span>' + esc(aside) + '</span></header>';
+  }
+
+  function title(text) {
+    return '<h1 tabindex="-1" data-title>' + esc(text) + '</h1>';
+  }
+
+  function storageWarning(state) {
+    return state.storageAvailable ? ''
+      : '<p class="alerte" role="status">' + esc(texts.storageWarning) + '</p>';
+  }
+
+  function message(state) {
+    return '<div class="annonce" role="alert">'
+      + (state.message
+        ? '<p' + attributes({ class: state.success && 'ok' }) + '>' + esc(state.message) + '</p>' : '')
+      + '</div>';
+  }
+
+  // Pied d'écran : le message éventuel, puis les boutons.
+  function footer(state, buttons) {
+    return '<footer class="pied">' + message(state) + '<div class="barre">' + buttons
+      + '</div></footer>';
+  }
+
+  // Attributs d'une case fautive, reliée à son message.
+  function errorAttributes(state, field) {
+    var error = state.errors[field];
+    return {
+      'aria-invalid': error ? 'true' : null, 'aria-describedby': error ? 'erreur-' + field : null,
+    };
+  }
+
+  // ----------------------------------------------------------------- accueil
+
+  function welcome(state) {
+    return '<div class="corps accueil">' + storageWarning(state) + bridgitte(150)
+      + '<h1 class="titre-discret" tabindex="-1" data-title>' + esc(texts.appName) + '</h1>'
+      + '<p class="bulle">' + esc(texts.welcome.hello) + '</p>'
+      + '<div class="case"><label for="author">' + esc(texts.welcome.name) + '</label>'
+      + '<input type="text" id="author" autocomplete="given-name" data-action="setAuthor"'
+      + attributes(Object.assign(
+        { value: state.author, placeholder: texts.welcome.namePlaceholder },
+        errorAttributes(state, 'author'))) + '>' + errorText(state, 'author') + '</div>'
+      + button('newCard', esc(texts.welcome.create), { class: 'btn plein large' })
+      + button('resume', esc(texts.welcome.resume), { class: 'btn lien' })
+      + message(state) + '</div>';
+  }
+
+  function statusLabel(status) {
+    if (status.complete) return texts.home.done;
+    if (status.missing.length !== 1) return texts.home.todo;
+    return fill(texts.home.missingOne, { what: texts.missing[status.missing[0]] });
+  }
+
+  // Élément de liste : la question, l'étiquette d'état, puis `details` et `actions` (du HTML).
+  function cardEntry(card, status, details, actions) {
+    return '<li class="fiche"><p class="enonce">' + richText(card.question.trim() || texts.home.untitled)
+      + '</p><p class="ligne"><span class="etat ' + (status.complete ? 'ok' : 'reste') + '">'
+      + esc(statusLabel(status)) + '</span>' + details + '</p>' + actions + '</li>';
+  }
+
+  function cardItem(card) {
+    var status = store.cardStatus(card);
+    var level = texts.classify.levels[card.difficulte - 1];
+    var actions = '<div class="gestes">'
+      + button('editCard', esc(status.complete ? texts.home.edit : texts.home.resumeEdit),
+        { class: 'btn petit', 'data-id': card.id })
+      + button('duplicateCard', esc(texts.home.duplicate), { class: 'btn lien', 'data-id': card.id })
+      + button('askDelete', esc(texts.home.remove), { class: 'btn lien', 'data-id': card.id })
+      + '</div>';
+    return cardEntry(card, status, level ? '<span>' + esc(level) + '</span>' : '', actions);
+  }
+
+  function countSummary(complete, incomplete) {
+    var parts = [];
+    if (complete === 1) parts.push(texts.home.completeOne);
+    if (complete > 1) parts.push(fill(texts.home.completeMany, { n: complete }));
+    if (incomplete > 0) parts.push(fill(texts.home.incomplete, { n: incomplete }));
+    return parts.join(', ');
+  }
+
+  function myCards(state) {
+    var complete = state.cards.filter(function (card) { return store.cardStatus(card).complete; }).length;
+    return header(state.author) + '<div class="corps">' + storageWarning(state) + title(texts.home.title)
+      + '<p class="aide">' + esc(countSummary(complete, state.cards.length - complete)) + '</p>'
+      + '<ul class="liste">' + state.cards.map(cardItem).join('') + '</ul>'
+      + button('newCard', esc(texts.home.create), { class: 'btn large' })
+      + (state.storageAvailable ? '<p class="aide centre">' + esc(texts.keptHere) + '</p>' : '')
+      + button('resume', esc(texts.welcome.resume), { class: 'btn lien large' })
+      + '</div>'
+      + footer(state, button('openSend',
+        esc(texts.home.send) + (complete > 0 ? ' (' + complete + ')' : ''), { class: 'btn plein' }));
+  }
+
+  // ----------------------------------------------------------------- étapes
+
+  function progress(step) {
+    return '<div class="avancement"><p>' + esc(fill(texts.nav.step, { n: step })) + '</p><ol class="etapes">'
+      + texts.nav.steps.map(function (name, index) {
+        var kind = index + 1 < step ? 'fait' : index + 1 === step ? 'ici' : '';
+        return '<li class="' + kind + '"' + (kind === 'ici' ? ' aria-current="step"' : '') + '>'
+          + esc(name) + '</li>';
+      }).join('') + '</ol></div>';
+  }
+
+  function errorText(state, field) {
+    return state.errors[field]
+      ? '<p class="erreur" role="alert" id="erreur-' + field + '" data-error="' + field + '">'
+        + esc(state.errors[field]) + '</p>'
+      : '';
+  }
+
+  // Texte d'une fiche, échappé, avec ses enchères en badges.
+  function richText(text) {
+    return auction.splitBids(text).map(function (part) {
+      if (typeof part === 'string') return esc(part);
+      return '<span class="enchere-texte">' + (part.suit ? part.level + symbol(part.suit) : esc(part.bid))
+        + '</span>';
+    }).join('');
+  }
+
+  // Rendu montré sous une case de saisie, vide s'il n'y a aucune enchère.
+  function livePreview(text) {
+    var found = auction.splitBids(text).some(function (part) { return typeof part !== 'string'; });
+    return found ? '<small>' + esc(texts.question.shown) + '</small> ' + richText(text) : '';
+  }
+
+  // Une zone de saisie et son rendu en direct ; `values` complète les attributs de la zone.
+  function textInput(id, label, value, values) {
+    // Le saut de ligne initial est ignoré par le navigateur : il protège ceux de la saisie.
+    return '<label for="' + id + '">' + label + '</label>'
+      + '<textarea' + attributes(Object.assign({ id: id }, values)) + '>\n' + esc(value) + '</textarea>'
+      + '<p class="rendu libre" data-live="' + id + '">' + livePreview(value) + '</p>';
+  }
+
+  function textArea(state, card, field, label, example, rows) {
+    return '<div class="case">' + textInput(field, label, card[field], Object.assign(
+      { rows: rows, 'data-action': 'setText', 'data-field': field, placeholder: example },
+      errorAttributes(state, field))) + errorText(state, field) + '</div>';
+  }
+
+  function optionalLabel(label) {
+    return esc(label) + ' <small>' + esc(texts.question.optional) + '</small>';
+  }
+
+  // Une mauvaise réponse et son « pourquoi ». `faulty` : la case à corriger.
+  function wrongBlock(state, wrong, index, count, faulty) {
+    var t = texts.question;
+    function input(field, label, example, errors) {
+      return textInput('wrong-' + index + '-' + field, label, wrong[field], Object.assign({
+        rows: 2, 'data-action': 'setWrong', 'data-index': index, 'data-field': field,
+        placeholder: example,
+      }, errors));
+    }
+    return '<li class="mauvaise">'
+      + input('texte', esc(fill(t.wrong, { n: index + 1 })), t.wrongExample,
+        faulty ? errorAttributes(state, 'mauvaisesReponses') : {})
+      + input('pourquoi', optionalLabel(t.wrongWhy), t.wrongWhyExample, {})
+      + (count > 1
+        ? button('removeWrong', esc(t.removeWrong), {
+          class: 'btn lien retrait', 'data-index': index,
+          'aria-label': fill(t.removeWrongLabel, { n: index + 1 }),
+        }) : '')
+      + '</li>';
+  }
+
+  function wrongAnswers(state, card) {
+    var list = card.mauvaisesReponses;
+    var issue = state.errors.mauvaisesReponses ? store.wrongAnswerIssue(card) : null;
+    return '<div class="case"><ul>' + list.map(function (wrong, index) {
+      return wrongBlock(state, wrong, index, list.length, issue !== null && issue.index === index);
+    }).join('') + '</ul>' + errorText(state, 'mauvaisesReponses')
+      + button('addWrong', esc(texts.question.addWrong),
+        { class: 'btn petit', disabled: list.length >= rules.MAX_WRONG_ANSWERS })
+      + '<p class="aide melange">' + esc(texts.question.shuffled) + '</p></div>';
+  }
+
+  function questionStep(state, card) {
+    var t = texts.question;
+    return title(t.title) + '<p class="aide">' + esc(t.help) + '</p>'
+      + '<p class="aide">' + esc(t.bidHelp) + '</p>'
+      + textArea(state, card, 'question', esc(t.question), t.questionExample, 4)
+      + textArea(state, card, 'reponse', esc(t.answer), t.answerExample, 2)
+      + wrongAnswers(state, card)
+      + textArea(state, card, 'explication', optionalLabel(t.why), t.whyExample, 4);
+  }
+
+  function choice(action, label, chosen, values) {
+    return button(action, label, Object.assign({ class: 'choix', 'aria-pressed': String(chosen) }, values));
+  }
+
+  function classifyStep(state, card) {
+    var t = texts.classify;
+    var levels = t.levels.map(function (label, index) {
+      return choice('setDifficulty', esc(label), card.difficulte === index + 1, { 'data-value': index + 1 });
+    }).join('');
+    var themes = state.appThemes.concat(state.proposedThemes).map(function (theme) {
+      return choice('toggleTheme', esc(theme.nom), card.themes.indexOf(theme.id) >= 0,
+        { 'data-id': theme.id });
+    }).join('');
+    return title(t.title)
+      + '<h2>' + esc(t.level) + '</h2><div class="rangee">' + levels + '</div>' + errorText(state, 'difficulte')
+      + '<h2>' + esc(t.themes) + ' <small>' + esc(texts.question.optional) + '</small></h2>'
+      + '<div class="rangee">' + themes + '</div>'
+      + '<div class="case"><label for="theme-name">' + esc(t.newTheme) + '</label><div class="ajout">'
+      + '<input type="text" id="theme-name"' + attributes({ placeholder: t.newThemeExample }) + '>'
+      + button('proposeTheme', esc(t.addTheme), { class: 'btn' }) + '</div></div>';
+  }
+
+  // ----------------------------------------------------------------- le jeu
+
+  function cardName(card) {
+    var rank = card.slice(1);
+    return fill(texts.deal.of, {
+      rank: texts.deal.ranks[rank] || rank, suit: texts.deal.suits[card[0]],
+    });
+  }
+
+  function cardShort(card) {
+    return esc(card.slice(1)) + (rules.SUIT_SYMBOLS[card[0]] ? symbol(card[0]) : '');
+  }
+
+  // Les 52 cartes, une grille par couleur ; `describe` donne les attributs de chaque carte.
+  function cardGrid(action, describe) {
+    return rules.SUITS.map(function (suit) {
+      return '<div class="couleur' + suitClass(suit) + '"><span class="enseigne" aria-hidden="true">'
+        + rules.SUIT_SYMBOLS[suit] + '</span>'
+        + rules.RANKS.map(function (rank) {
+          var card = suit + rank;
+          return button(action, rank, Object.assign({ class: 'carte', 'data-card': card }, describe(card)));
+        }).join('') + '</div>';
+    }).join('');
+  }
+
+  function handPoints(cards) {
+    var honors = builder.honorPoints(cards);
+    return { honors: honors, total: honors + builder.lengthPoints(cards) };
+  }
+
+  function handsPart(state, deal) {
+    var current = state.editing.seat;
+    var seats = rules.SEATS.map(function (seat) {
+      var cards = deal.mains[seat];
+      var seatPoints = handPoints(cards);
+      var detail = cards.length === 0
+        ? '<small>' + esc(texts.deal.empty) + '</small>'
+        : '<small>' + cards.length + ' / ' + rules.MAX_HAND_SIZE + '</small> <small class="points">'
+          + esc(fill(texts.deal.points, { count: seatPoints.honors }))
+          + '<span class="si-place">' + esc(fill(texts.deal.totalPoints, { total: seatPoints.total }))
+          + '</span></small>';
+      return choice('setSeat', esc(rules.SEAT_NAMES[seat]) + detail, seat === current, { 'data-seat': seat });
+    }).join('');
+    var points = handPoints(deal.mains[current]);
+    return '<div class="joueurs"><div class="rangee egale">' + seats + '</div>'
+      + '<p class="total" role="status">' + esc(fill(points.honors > 1 ? texts.deal.honorPoints : texts.deal.honorPoint,
+        { seat: rules.SEAT_NAMES[current], count: points.honors, total: points.total })) + '</p></div>'
+      + '<p class="aide">' + esc(fill(texts.deal.touch, { ofSeat: texts.deal.ofSeat[current] })) + '</p>'
+      + cardGrid('toggleCard', function (card) {
+        var owner = builder.ownerOf(deal, card);
+        var other = owner !== null && owner !== current;
+        return {
+          'aria-pressed': String(owner === current),
+          'aria-label': other
+            ? fill(texts.deal.heldBy, { card: cardName(card), seat: rules.SEAT_NAMES[owner] })
+            : cardName(card),
+          disabled: other,
+        };
+      });
+  }
+
+  function bidHtml(bid) {
+    if (bid === 'passe') return esc(texts.deal.pass);
+    if (bid === 'X') return esc(texts.deal.double);
+    if (bid === 'XX') return esc(texts.deal.redouble);
+    var suit = bid.slice(1);
+    return esc(bid[0]) + ' ' + (rules.SUIT_SYMBOLS[suit] ? symbol(suit) : esc(suit));
+  }
+
+  function auctionTable(deal) {
+    var head = '<tr>' + rules.SEATS.map(function (seat) {
+      return '<th scope="col">' + esc(rules.SEAT_NAMES[seat]) + '</th>';
+    }).join('') + '</tr>';
+    var cells = [];
+    for (var i = 0; i < rules.SEATS.indexOf(deal.donneur); i += 1) cells.push('<td></td>');
+    deal.encheres.forEach(function (bid) {
+      cells.push('<td>' + bidHtml(bid) + '</td>');
+    });
+    if (!auction.isAuctionOver(deal.encheres)) cells.push('<td class="tour">?</td>');
+    var rows = '';
+    while (cells.length > 0) {
+      var row = cells.splice(0, 4);
+      while (row.length < 4) row.push('<td></td>');
+      rows += '<tr>' + row.join('') + '</tr>';
+    }
+    return '<table class="encheres">' + head + rows + '</table>';
+  }
+
+  function turnText(deal) {
+    if (!deal.donneur) return '<p class="aide">' + esc(texts.deal.chooseDealer) + '</p>';
+    if (auction.isAuctionOver(deal.encheres)) return '<p class="aide">' + esc(texts.deal.over) + '</p>';
+    var seat = deal.donneur;
+    deal.encheres.forEach(function () { seat = auction.nextSeat(seat); });
+    return '<p class="aide">' + esc(texts.deal.turnBefore) + ' <strong>' + esc(rules.SEAT_NAMES[seat])
+      + '</strong> ' + esc(texts.deal.turnAfter) + '</p>';
+  }
+
+  // Donneur et vulnérabilité.
+  function dealSettings(deal) {
+    var t = texts.deal;
+    var dealers = rules.SEATS.map(function (seat) {
+      return choice('setDealer', esc(rules.SEAT_NAMES[seat]), deal.donneur === seat, { 'data-value': seat });
+    }).join('');
+    var vulnerabilities = Object.keys(t.vulnerabilities).map(function (value) {
+      return choice('setVulnerability', esc(t.vulnerabilities[value]), deal.vulnerabilite === value,
+        { 'data-value': value });
+    }).join('');
+    return '<h2>' + esc(t.dealer) + '</h2><div class="rangee egale">' + dealers + '</div>'
+      + '<h2>' + esc(t.vulnerability) + '</h2><div class="rangee">' + vulnerabilities + '</div>';
+  }
+
+  // Les boutons d'enchère ; les contrats de 4 à 7 sont repliés.
+  function biddingBox(deal) {
+    var t = texts.deal;
+    var allowed = auction.allowedBids(deal.donneur, deal.encheres);
+    function bidButtons(bids) {
+      return bids.map(function (bid) {
+        var suit = bid.slice(1);
+        return button('bid', bidHtml(bid), {
+          class: 'choix', 'data-bid': bid, disabled: allowed.indexOf(bid) < 0,
+          'aria-label': t.suits[suit] ? bid[0] + ' ' + t.suits[suit] : null,
+        });
+      }).join('');
+    }
+    return '<div class="contrats">' + bidButtons(auction.CONTRACTS.slice(0, LOW_CONTRACTS)) + '</div>'
+      + '<details data-keep="contrats"><summary>' + esc(t.highBids) + '</summary><div class="contrats">'
+      + bidButtons(auction.CONTRACTS.slice(LOW_CONTRACTS)) + '</div></details>'
+      + '<div class="contrats trois">' + bidButtons(['passe', 'X', 'XX']) + '</div>';
+  }
+
+  function auctionPart(deal) {
+    var t = texts.deal;
+    return dealSettings(deal)
+      + '<h2>' + esc(t.parts.auction) + '</h2>' + auctionTable(deal) + turnText(deal) + biddingBox(deal)
+      + button('undoBid', esc(t.undoBid), { class: 'btn lien large', disabled: deal.encheres.length === 0 });
+  }
+
+  function playedLines(deal) {
+    var lines = '';
+    if (deal.entame) lines += '<p><strong>' + esc(texts.deal.lead) + '</strong> : ' + cardShort(deal.entame) + '</p>';
+    if (deal.cartesJouees.length > 0) {
+      lines += '<p><strong>' + esc(texts.deal.then) + '</strong> : '
+        + deal.cartesJouees.map(cardShort).join(' ') + '</p>';
+    }
+    return lines;
+  }
+
+  // Les quatre places d'un pli ; la place suivante est marquée si `turn` est donné.
+  function trickRow(trick, turn) {
+    var cells = texts.deal.positions.map(function (position, index) {
+      var entry = trick.cards[index];
+      var first = trick.cards[0] ? trick.cards[0].seat : turn;
+      var seat = first ? rules.SEATS[(rules.SEATS.indexOf(first) + index) % play.TRICK_SIZE] : null;
+      var next = turn !== undefined && index === trick.cards.length;
+      var marks = (next ? ' tour' : '') + (entry && entry.issue ? ' douteuse' : '')
+        + (entry && seat !== null && seat === trick.winner ? ' gagne' : '');
+      return '<li class="place' + marks + '"><small>' + esc(seat ? rules.SEAT_NAMES[seat] : position)
+        + '</small> <strong>' + (entry ? cardShort(entry.card) : next ? '?' : '') + '</strong></li>';
+    }).join('');
+    return '<ol class="pli">' + cells + '</ol>';
+  }
+
+  function trickIssues(trick) {
+    return trick.cards.filter(function (entry) { return entry.issue !== null; }).map(function (entry) {
+      return '<p class="signal">' + fill(esc(texts.deal.issues[entry.issue.type]), {
+        card: cardShort(entry.card),
+        seat: esc(rules.SEAT_NAMES[entry.seat]),
+        ofSeat: esc(texts.deal.ofSeat[entry.seat]),
+        ofOwner: esc(texts.deal.ofSeat[entry.issue.owner]),
+      }) + '</p>';
+    }).join('');
+  }
+
+  function trickTitle(number, trick) {
+    return '<strong>' + esc(fill(texts.deal.trick, { number: number })) + '</strong>'
+      + (trick.winner ? ' : ' + esc(fill(texts.deal.wonBy, { seat: rules.SEAT_NAMES[trick.winner] })) : '');
+  }
+
+  // Le pli en cours, qui reste visible pendant qu'on touche les cartes.
+  function currentTrick(current, number, turn, last) {
+    var who = turn === null
+      ? esc(texts.deal.unknownTurn)
+      : esc(texts.deal.turnBefore) + ' <strong>' + esc(rules.SEAT_NAMES[turn]) + '</strong> '
+        + esc(texts.deal.playTurnAfter);
+    return '<div class="pli-titre"><p>' + trickTitle(number, current) + '</p>'
+      + button('undoPlay', esc(texts.deal.undoPlay),
+        { class: 'btn lien', disabled: number === 1 && current.cards.length === 0 }) + '</div>'
+      + trickRow(current, turn)
+      + '<div role="status"><p>' + who + '</p>' + trickIssues(current.cards.length > 0 ? current : last) + '</div>';
+  }
+
+  function finishedTricks(tricks) {
+    if (tricks.length === 0) return '';
+    return '<h2>' + esc(texts.deal.tricksDone) + '</h2><ol class="plis">'
+      + tricks.map(function (trick, index) {
+        return '<li class="bloc"><p>' + trickTitle(index + 1, trick) + '</p>' + trickRow(trick)
+          + trickIssues(trick) + '</li>';
+      }).join('') + '</ol>';
+  }
+
+  // Les cartes à jouer ; une carte grisée dit pourquoi.
+  function playGrid(deal, turn) {
+    var played = play.playedCards(deal);
+    var playable = play.playable(deal);
+    var ofSeat = turn && texts.deal.ofSeat[turn];
+    return cardGrid('playCard', function (card) {
+      var owner = builder.ownerOf(deal, card);
+      var off = playable.indexOf(card) < 0;
+      var label = '{card}';
+      if (played.indexOf(card) >= 0) label = texts.deal.played;
+      else if (off) label = owner === null ? texts.deal.notInHand : texts.deal.heldBy;
+      else if (turn && owner === turn) label = texts.deal.ownCard;
+      return {
+        class: !off && turn && owner === turn ? 'carte sienne' : 'carte',
+        'aria-label': fill(label, { card: cardName(card), ofSeat: ofSeat, seat: rules.SEAT_NAMES[owner] }),
+        disabled: off,
+      };
+    });
+  }
+
+  function playPart(deal) {
+    var analysis = play.analyse(deal);
+    var empty = { cards: [], winner: null };
+    var done = analysis.tricks.filter(function (trick) { return trick.cards.length === play.TRICK_SIZE; });
+    var current = analysis.tricks[done.length] || empty;
+    var all = done.length === rules.MAX_HAND_SIZE;
+    return '<p class="aide">' + esc(texts.deal.playHelp) + '</p>'
+      + '<div class="joueurs">' + (all
+        ? '<p>' + esc(texts.deal.allPlayed) + '</p>' + button('undoPlay', esc(texts.deal.undoPlay), { class: 'btn lien' })
+        : currentTrick(current, done.length + 1, analysis.turn, done[done.length - 1] || empty)) + '</div>'
+      + playGrid(deal, analysis.turn)
+      + finishedTricks(done);
+  }
+
+  function dealStep(state, card) {
+    var deal = builder.fromAppDeal(card.jeu);
+    var part = state.editing.part;
+    var tabs = Object.keys(texts.deal.parts).map(function (name) {
+      return choice('setPart', esc(texts.deal.parts[name]), name === part, { 'data-part': name });
+    }).join('');
+    var content = part === 'auction' ? auctionPart(deal)
+      : part === 'play' ? playPart(deal) : handsPart(state, deal);
+    return title(texts.deal.title) + '<p class="aide">' + esc(texts.deal.optional) + '</p>'
+      + '<div class="rangee egale onglets">' + tabs + '</div>' + content;
+  }
+
+  // ----------------------------------------------------------------- aperçu
+
+  function handBlock(seat, cards, full) {
+    var rows = rules.SUITS.map(function (suit) {
+      var ranks = rules.RANKS.filter(function (rank) { return cards.indexOf(suit + rank) >= 0; });
+      if (ranks.length === 0 && !full) return '';
+      return '<p>' + symbol(suit) + ' ' + esc(ranks.join(' ') || '—') + '</p>';
+    }).join('');
+    return '<div class="bloc"><strong>' + esc(fill(texts.preview.hand, { ofSeat: texts.deal.ofSeat[seat] }))
+      + '</strong>' + rows + '</div>';
+  }
+
+  function dealPreview(jeu) {
+    if (!jeu) return '';
+    var deal = builder.fromAppDeal(jeu);
+    var context = [];
+    if (deal.donneur) {
+      context.push(fill(texts.preview.dealer, { seat: rules.SEAT_NAMES[deal.donneur] || deal.donneur }));
+    }
+    if (deal.vulnerabilite) {
+      context.push(fill(texts.preview.vulnerability,
+        { value: texts.deal.vulnerabilities[deal.vulnerabilite] || deal.vulnerabilite }));
+    }
+    var html = context.length > 0 ? '<p class="aide">' + esc(context.join(' · ')) + '</p>' : '';
+    rules.SEATS.forEach(function (seat) {
+      var cards = deal.mains[seat];
+      if (cards.length > 0) html += handBlock(seat, cards, cards.length === rules.MAX_HAND_SIZE);
+    });
+    if (deal.encheres.length > 0) {
+      var bids = deal.encheres.map(bidHtml);
+      if (!auction.isAuctionOver(deal.encheres)) bids.push('?');
+      html += '<div class="bloc"><p><strong>' + esc(texts.preview.auction) + '</strong> : '
+        + bids.join(', ') + '</p></div>';
+    }
+    var played = playedLines(deal);
+    if (played) html += '<div class="bloc">' + played + '</div>';
+    return html;
+  }
+
+  // Une réponse telle que corrigée : un signe et des mots, pas seulement une couleur.
+  function answerItem(kind, label, sign, text, why) {
+    return '<li class="proposition" data-answer="' + kind + '"><p class="verdict">'
+      + '<span aria-hidden="true">' + sign + '</span> ' + esc(label) + '</p>'
+      + '<p class="libre fort">' + richText(text) + '</p>'
+      + (why ? '<p class="libre">' + richText(why) + '</p>' : '') + '</li>';
+  }
+
+  function correction(card) {
+    var t = texts.preview;
+    var wrong = rules.normalizeFlashcard(card).mauvaisesReponses
+      .filter(function (answer) { return answer.texte.trim() !== ''; });
+    return '<ul>' + answerItem('juste', t.right, '✓', card.reponse)
+      + wrong.map(function (answer) {
+        return answerItem('faux', t.wrong, '✗', answer.texte, answer.pourquoi);
+      }).join('') + '</ul>'
+      + (card.explication
+        ? '<div class="reponse"><p><strong>' + esc(t.why) + '</strong></p><p class="libre">'
+          + richText(card.explication) + '</p></div>'
+        : '');
+  }
+
+  function previewStep(state, card) {
+    var t = texts.preview;
+    return title(t.title) + '<p class="aide">' + esc(t.help) + '</p>'
+      + '<div class="dialogue">' + bridgitte(62) + '<p class="bulle libre">' + richText(card.question) + '</p></div>'
+      + dealPreview(card.jeu)
+      + '<p class="aide">' + esc(t.correction) + '</p>'
+      + (rules.normalizeFlashcard(card).mauvaisesReponses.length > rules.SHOWN_WRONG_ANSWERS
+        ? '<p class="aide">' + esc(t.drawn) + '</p>' : '')
+      + correction(card);
+  }
+
+  var STEPS = [questionStep, classifyStep, dealStep, previewStep];
+
+  function editor(state) {
+    var step = state.editing.step;
+    var card = state.cards.find(function (other) { return other.id === state.editing.id; });
+    return header(state.storageAvailable ? texts.saved : texts.notSaved) + progress(step)
+      + '<div class="corps">' + storageWarning(state) + STEPS[step - 1](state, card) + '</div>'
+      + footer(state,
+        button('previous', esc(step === 1 ? texts.nav.home : texts.nav.previous), { class: 'btn' })
+        + (step === STEPS.length
+          ? button('finish', esc(texts.nav.finish), { class: 'btn plein' })
+          : button('next', esc(texts.nav.next), { class: 'btn plein' })));
+  }
+
+  // ------------------------------------------------------------------ envoi
+
+  function nothingToSend(state) {
+    var entries = state.cards.map(function (card) {
+      return cardEntry(card, store.cardStatus(card), '', '');
+    }).join('');
+    return title(texts.send.nothingTitle) + '<p class="aide">' + esc(texts.send.nothing) + '</p>'
+      + '<ul class="liste">' + entries + '</ul>';
+  }
+
+  function readyToSend(state, file) {
+    var t = texts.send;
+    var author = state.author.trim();
+    var left = file.excluded === 0 ? ''
+      : file.excluded === 1 ? t.leftOne : fill(t.leftMany, { n: file.excluded });
+    return bridgitte(130)
+      + title(author ? fill(t.thanks, { name: author }) : t.thanksAnonymous)
+      + '<p class="aide">' + esc(file.count === 1 ? t.readyOne : fill(t.readyMany, { n: file.count }))
+      + (left ? '<br>' + esc(left) : '') + '</p>'
+      + (state.send.canShare ? button('share', esc(t.share), { class: 'btn plein large' }) : '')
+      + button('download', esc(t.download),
+        { class: state.send.canShare ? 'btn large' : 'btn plein large' })
+      + '<p class="aide nom-fichier">' + esc(fill(t.fileName, { name: file.name })) + '</p>';
+  }
+
+  function sendScreen(state) {
+    var file = exchange.buildFile(state, state.send.date);
+    return header(state.author) + '<div class="corps centre">' + storageWarning(state)
+      + (file.count === 0 ? nothingToSend(state) : readyToSend(state, file)) + '</div>'
+      + footer(state, button('goHome', esc(texts.nav.home), { class: 'btn large' }));
+  }
+
+  // ---------------------------------------------------------- confirmations
+
+  function confirmWording(confirm) {
+    var t = texts.confirm;
+    if (confirm.type === 'delete') return { title: t.removeTitle, text: t.removeText, action: t.remove };
+    if (confirm.value === null) return { title: t.noDealerTitle, text: t.dealerText, action: t.noDealer };
+    return { title: t.dealerTitle, text: t.dealerText, action: t.dealer };
+  }
+
+  function dialog(confirm) {
+    var wording = confirmWording(confirm);
+    return '<div class="voile"><div class="dialogue-confirmation" role="alertdialog" aria-modal="true" '
+      + 'aria-labelledby="confirm-title" aria-describedby="confirm-text">'
+      + '<h2 id="confirm-title">' + esc(wording.title) + '</h2>'
+      + '<p id="confirm-text">' + esc(wording.text) + '</p>'
+      + '<div class="barre">' + button('cancel', esc(texts.confirm.cancel), { class: 'btn' })
+      + button('confirm', esc(wording.action), { class: 'btn plein' })
+      + '</div></div></div>';
+  }
+
+  function screen(state) {
+    if (state.screen === 'edit') return editor(state);
+    if (state.screen === 'send') return sendScreen(state);
+    return state.cards.length === 0 ? welcome(state) : myCards(state);
+  }
+
+  function render(state) {
+    // Tant qu'une confirmation est ouverte, le reste de la page ne répond pas.
+    return '<div class="ecran"' + (state.confirm ? ' inert' : '') + '>' + screen(state) + '</div>'
+      + (state.confirm ? dialog(state.confirm) : '');
+  }
+
+  return { render: render, livePreview: livePreview };
+});
+
+// Seul module qui touche au navigateur : événements, sauvegarde, partage et fichiers.
+(function () {
+  if (typeof document === 'undefined') return;
+
+  var store = window.AtelierStore;
+  var exchange = window.AtelierExchange;
+  var views = window.AtelierViews;
+  var texts = window.AtelierTexts;
+  var STORAGE_KEY = 'atelier-bridgitte';
+
+  var app = document.getElementById('app');
+  var filePicker = document.getElementById('resume-file');
+  var state;
+  // Élément qui a ouvert la confirmation, pour lui rendre le focus.
+  var opener = null;
+
+  function load() {
+    var saved = null;
+    var available = true;
+    try {
+      saved = window.localStorage.getItem(STORAGE_KEY);
+      window.localStorage.setItem(STORAGE_KEY + '-essai', '1');
+      window.localStorage.removeItem(STORAGE_KEY + '-essai');
+    } catch (error) {
+      available = false;
+    }
+    state = store.restore(saved, { appThemes: window.AtelierThemes });
+    if (!available) state = store.update(state, { type: 'storageUnavailable' });
+  }
+
+  // Renvoie false quand la sauvegarde vient de devenir impossible.
+  function save() {
+    if (!state.storageAvailable) return true;
+    try {
+      window.localStorage.setItem(STORAGE_KEY, store.serialize(state));
+      return true;
+    } catch (error) {
+      state = store.update(state, { type: 'storageUnavailable' });
+      return false;
+    }
+  }
+
+  // ----------------------------------------------------------------- dessin
+
+  function screenKey(value) {
+    if (value.screen === 'edit') return 'edit-' + value.editing.id + '-' + value.editing.step;
+    if (value.screen === 'home') return value.cards.length === 0 ? 'welcome' : 'home';
+    return value.screen;
+  }
+
+  function describe(element) {
+    if (!element || !app.contains(element)) return null;
+    return {
+      id: element.id,
+      data: JSON.stringify(element.dataset),
+      start: element.selectionStart,
+      end: element.selectionEnd,
+    };
+  }
+
+  function findEquivalent(mark) {
+    return Array.prototype.find.call(app.querySelectorAll('button, input, textarea, summary'),
+      function (element) {
+        if (mark.id) return element.id === mark.id;
+        return mark.data !== '{}' && JSON.stringify(element.dataset) === mark.data;
+      });
+  }
+
+  function focusTitle() {
+    var title = app.querySelector('[data-title]');
+    if (title) title.focus({ preventScroll: true });
+  }
+
+  function restoreFocus(mark) {
+    if (!mark) return;
+    var target = findEquivalent(mark);
+    if (!target || target.disabled) {
+      focusTitle();
+      return;
+    }
+    target.focus({ preventScroll: true });
+    if (typeof mark.start === 'number' && target.setSelectionRange) {
+      target.setSelectionRange(mark.start, mark.end);
+    }
+  }
+
+  function draw(previous) {
+    var changed = !previous || screenKey(previous) !== screenKey(state);
+    var focused = describe(document.activeElement);
+    var scroll = window.scrollY;
+    var opened = Array.prototype.map.call(app.querySelectorAll('details[data-keep][open]'),
+      function (details) { return details.dataset.keep; });
+    var themeInput = app.querySelector('#theme-name');
+    var typed = themeInput ? themeInput.value : '';
+
+    app.innerHTML = views.render(state);
+
+    if (changed) {
+      window.scrollTo(0, 0);
+      if (previous) focusTitle();
+      return;
+    }
+    opened.forEach(function (name) {
+      var details = app.querySelector('details[data-keep="' + name + '"]');
+      if (details) details.open = true;
+    });
+    var input = app.querySelector('#theme-name');
+    if (input) input.value = typed;
+    window.scrollTo(0, scroll);
+
+    if (state.confirm) {
+      if (!previous.confirm) opener = focused;
+      app.querySelector('[data-action="cancel"]').focus({ preventScroll: true });
+    } else {
+      restoreFocus(previous.confirm ? opener : focused);
+    }
+  }
+
+  function commit(next) {
+    var previous = state;
+    state = next;
+    save();
+    draw(previous);
+  }
+
+  function dispatch(action) {
+    commit(store.update(state, action));
+  }
+
+  // Après un refus, place le curseur dans la première case fautive.
+  function focusError() {
+    var input = app.querySelector('[aria-invalid="true"]');
+    if (!input) return;
+    input.focus({ preventScroll: true });
+    input.scrollIntoView({ block: 'center' });
+  }
+
+  // ----------------------------------------------------------------- envoi
+
+  function today() {
+    var now = new Date();
+    function two(value) { return String(value).padStart(2, '0'); }
+    return now.getFullYear() + '-' + two(now.getMonth() + 1) + '-' + two(now.getDate());
+  }
+
+  function random() {
+    return window.crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296;
+  }
+
+  function asFile(file) {
+    return new File([file.content], file.name, { type: 'text/plain' });
+  }
+
+  function canShare() {
+    try {
+      return typeof navigator.share === 'function' && typeof navigator.canShare === 'function'
+        && navigator.canShare({ files: [asFile({ content: 'essai', name: 'essai.txt' })] });
+    } catch (error) {
+      return false;
+    }
+  }
+
+  function download() {
+    var file = exchange.buildFile(state, state.send.date);
+    var url = URL.createObjectURL(new Blob([file.content], { type: 'text/plain;charset=utf-8' }));
+    var link = document.createElement('a');
+    link.href = url;
+    link.download = file.name;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    // Laisse au navigateur le temps de lire le fichier.
+    window.setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
+    dispatch({ type: 'notifySuccess', message: texts.send.downloaded.replace('{name}', file.name) });
+  }
+
+  function share() {
+    var file = exchange.buildFile(state, state.send.date);
+    var failed = function (error) {
+      // La personne a refermé le menu de partage : ce n'est pas une erreur.
+      if (!error || error.name !== 'AbortError') download();
+    };
+    try {
+      navigator.share({ files: [asFile(file)] }).catch(failed);
+    } catch (error) {
+      failed(error);
+    }
+  }
+
+  // ------------------------------------------------------------- événements
+
+  var clicks = {
+    newCard: function () {
+      dispatch({ type: 'newCard', random: random });
+      focusError();
+    },
+    next: function () {
+      dispatch({ type: 'next' });
+      focusError();
+    },
+    editCard: function (data) { dispatch({ type: 'editCard', id: data.id }); },
+    duplicateCard: function (data) { dispatch({ type: 'duplicateCard', id: data.id, random: random }); },
+    askDelete: function (data) { dispatch({ type: 'askDelete', id: data.id }); },
+    openSend: function () { dispatch({ type: 'openSend', date: today(), canShare: canShare() }); },
+    setDifficulty: function (data) { dispatch({ type: 'setDifficulty', value: Number(data.value) }); },
+    toggleTheme: function (data) { dispatch({ type: 'toggleTheme', id: data.id }); },
+    proposeTheme: function () {
+      var input = app.querySelector('#theme-name');
+      var name = input.value;
+      input.value = '';
+      dispatch({ type: 'proposeTheme', name: name });
+    },
+    setPart: function (data) { dispatch({ type: 'setPart', part: data.part }); },
+    setSeat: function (data) { dispatch({ type: 'setSeat', seat: data.seat }); },
+    toggleCard: function (data) { dispatch({ type: 'toggleCard', card: data.card }); },
+    playCard: function (data) { dispatch({ type: 'playCard', card: data.card }); },
+    setDealer: function (data) { dispatch({ type: 'setDealer', value: data.value }); },
+    setVulnerability: function (data) { dispatch({ type: 'setVulnerability', value: data.value }); },
+    bid: function (data) { dispatch({ type: 'bid', bid: data.bid }); },
+    addWrong: function () {
+      dispatch({ type: 'addWrong' });
+      var boxes = app.querySelectorAll('[data-action="setWrong"][data-field="texte"]');
+      boxes[boxes.length - 1].focus();
+    },
+    removeWrong: function (data) { dispatch({ type: 'removeWrong', index: Number(data.index) }); },
+    resume: function () { filePicker.click(); },
+    share: share,
+    download: download,
+  };
+  ['goHome', 'previous', 'finish', 'confirm', 'cancel', 'undoBid', 'undoPlay']
+    .forEach(function (type) {
+      clicks[type] = function () { dispatch({ type: type }); };
+    });
+
+  app.addEventListener('click', function (event) {
+    var button = event.target.closest('button[data-action]');
+    if (button && !button.disabled) clicks[button.dataset.action](button.dataset);
+  });
+
+  // La saisie ne redessine pas l'écran, pour ne pas perdre le curseur.
+  app.addEventListener('input', function (event) {
+    var target = event.target;
+    var action = target.dataset.action;
+    if (action !== 'setText' && action !== 'setAuthor' && action !== 'setWrong') return;
+    var field = target.dataset.field;
+    state = store.update(state, {
+      type: action, index: Number(target.dataset.index), field: field, value: target.value,
+    });
+    var live = field && app.querySelector('[data-live="' + target.id + '"]');
+    if (live) live.innerHTML = views.livePreview(target.value);
+    var errorField = action === 'setWrong' ? 'mauvaisesReponses' : field || 'author';
+    var error = app.querySelector('[data-error="' + errorField + '"]');
+    if (error) error.remove();
+    // La case signalée n'est pas forcément celle où l'on écrit.
+    app.querySelectorAll('[aria-describedby="erreur-' + errorField + '"]').forEach(function (marked) {
+      marked.removeAttribute('aria-invalid');
+      marked.removeAttribute('aria-describedby');
+    });
+    if (!save()) draw(state);
+  });
+
+  document.addEventListener('keydown', function (event) {
+    if (event.key === 'Escape' && state.confirm) dispatch({ type: 'cancel' });
+    if (event.key !== 'Enter' || event.isComposing) return;
+    if (event.target.id === 'author') clicks.newCard();
+    if (event.target.id === 'theme-name') clicks.proposeTheme();
+  });
+
+  filePicker.addEventListener('change', function () {
+    var file = filePicker.files[0];
+    if (!file) return;
+    var reader = new FileReader();
+    var use = function (content) {
+      // Le même fichier doit pouvoir être choisi à nouveau.
+      filePicker.value = '';
+      commit(exchange.resume(state, content));
+    };
+    reader.onload = function () { use(String(reader.result)); };
+    reader.onerror = function () { use(''); };
+    reader.readAsText(file);
+  });
+
+  // Un autre onglet a enregistré : on reprend ses fiches sans réenregistrer.
+  window.addEventListener('storage', function (event) {
+    if (event.key !== STORAGE_KEY) return;
+    var previous = state;
+    state = store.syncFromStorage(state, event.newValue);
+    if (state !== previous) draw(previous);
+  });
+
+  load();
+  draw(null);
+})();
