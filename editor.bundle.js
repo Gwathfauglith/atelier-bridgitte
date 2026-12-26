@@ -688,9 +688,19 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
       refuse: 'Refuser',
       back: 'Retour à la liste',
       busy: 'En cours… Cela prend une minute environ.',
-      accepted: 'C’est accepté : Bridgitte est à jour.',
-      refused: 'C’est refusé.',
-      slow: 'C’est envoyé, mais la réponse tarde. Regarde la liste dans quelques minutes.',
+      noted: { yes: 'Acceptée', no: 'Refusée' },
+      wordNoted: 'Ton mot : {text}',
+      change: 'Changer',
+      undo: 'Annuler ma réponse',
+      confirm: 'Confirmer ({n})',
+      confirmHelp: 'Rien n’est envoyé avant « Confirmer ».',
+      sending: 'Envoi {n} sur {total}…',
+      doneOne: '1 réponse appliquée.',
+      doneMany: '{n} réponses appliquées.',
+      returnedOne: '1 fiche à relire.',
+      returnedMany: '{n} fiches à relire.',
+      kept: 'Tes réponses sont gardées : tu pourras réessayer.',
+      slow: 'C’est envoyé, mais le résultat tarde. Regarde la liste dans quelques minutes.',
       someone: 'cette personne',
     },
     history: {
@@ -1344,12 +1354,14 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
 })(typeof window !== 'undefined' ? window : this, function (rules, texts, auction, builder, play, seating, appearance) {
   var ID_ALPHABET = 'abcdefghijklmnopqrstuvwxyz0123456789';
   var ID_LENGTH = 8;
+  // Les identifiants sont publics : jamais de prénom dedans.
+  var ID_PREFIX = 'fiche-';
   // Les champs exigés pour quitter chaque étape.
   var STEP_FIELDS = { 1: ['question', 'reponse', 'mauvaisesReponses'], 2: ['difficulte'] };
 
   function createState(options) {
     return {
-      appThemes: options.appThemes, author: '', cards: [], proposedThemes: [], proposals: [], screen: 'home',
+      appThemes: options.appThemes, author: '', cards: [], proposedThemes: [], proposals: [], decisions: [], screen: 'home',
       editing: null, confirm: null, errors: {}, message: null, success: false,
       storageAvailable: true, send: null, appearance: 'device',
       // `status` : checking, locked, closed (aucun code publié) ou open. Jamais sauvegardé avec les fiches.
@@ -1357,7 +1369,8 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
       tab: 'mine', removal: null, sending: null, askAuthor: false,
       library: { status: 'loading', themes: [], cards: [], query: '', theme: '', level: 0, shown: null },
       // Propositions à relire. `busy` : une réponse est en cours. `shown` : numéro de la demande ouverte.
-      review: { status: 'idle', items: [], shown: null, word: '', busy: false },
+      // `returned` : raisons des réponses rendues, par numéro ; `sending` : { n, total } pendant l'envoi.
+      review: { status: 'idle', items: [], shown: null, word: '', busy: false, sending: null, returned: {} },
       // `versions` : [{ version, date, difference }], la plus récente d'abord.
       history: { status: 'idle', versions: [], more: false },
     };
@@ -1377,12 +1390,12 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
     return plain(text).replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
   }
 
-  function newId(author, random) {
+  function newId(random) {
     var suffix = '';
     for (var i = 0; i < ID_LENGTH; i += 1) {
       suffix += ID_ALPHABET[Math.floor(random() * ID_ALPHABET.length)];
     }
-    return (slug(author) || 'fiche') + '-' + suffix;
+    return ID_PREFIX + suffix;
   }
 
   function isBlank(value) {
@@ -1497,6 +1510,13 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
     return proposal.kind !== 'suppression' && !proposal.fiche ? null : proposal;
   }
 
+  // Réponse notée, pas encore confirmée (voir review.js).
+  function isDecision(raw) {
+    return raw !== null && typeof raw === 'object' && typeof raw.id === 'string' && typeof raw.number === 'number'
+      && typeof raw.signature === 'string'
+      && typeof raw.accepted === 'boolean' && typeof raw.word === 'string' && (raw.seen === null || typeof raw.seen === 'string');
+  }
+
   function isTheme(theme) {
     return theme !== null && typeof theme === 'object' && typeof theme.id === 'string'
       && rules.ID_PATTERN.test(theme.id) && typeof theme.nom === 'string' && theme.nom !== '';
@@ -1514,8 +1534,8 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
   }
 
   function freshId(state, random) {
-    var id = newId(state.author, random);
-    while (findCard(state, id)) id = newId(state.author, random);
+    var id = newId(random);
+    while (findCard(state, id)) id = newId(random);
     return id;
   }
 
@@ -1919,6 +1939,7 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
   function serialize(state) {
     return JSON.stringify({
       author: state.author, cards: state.cards, proposedThemes: state.proposedThemes, proposals: state.proposals,
+      decisions: state.decisions,
     });
   }
 
@@ -1936,6 +1957,7 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
       cards: saved.cards.map(toCard).filter(Boolean),
       proposedThemes: Array.isArray(saved.proposedThemes) ? saved.proposedThemes.filter(isTheme) : [],
       proposals: Array.isArray(saved.proposals) ? saved.proposals.map(toProposal).filter(Boolean) : [],
+      decisions: Array.isArray(saved.decisions) ? saved.decisions.filter(isDecision) : [],
     };
   }
 
@@ -2399,8 +2421,23 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
     return state.proposals.filter(function (proposal) { return isOther(state, proposal); });
   }
 
+  // Les fiches écrites avant le ticket 0025 ont le prénom dans leur identifiant, qui deviendrait public. Une fiche jamais
+  // proposée peut encore en changer.
+  function withoutNames(state, newId) {
+    var renamed = new Set(sendable(state).cards.filter(function (card) {
+      return !card.origine && !ofCard(state, card.id) && card.id.indexOf('fiche-') !== 0;
+    }));
+    if (renamed.size === 0) return state;
+    return change(state, {
+      cards: state.cards.map(function (card) {
+        return renamed.has(card) ? Object.assign({}, card, { id: 'fiche-' + newId() }) : card;
+      }),
+    });
+  }
+
   // Enregistre ce qui va partir avant tout envoi : une coupure ne perd rien et ne crée pas de doublon.
-  function prepare(state, options) {
+  function prepare(before, options) {
+    var state = withoutNames(before, options.newId);
     var proposals = state.proposals.slice();
     sendable(state).cards.forEach(function (card) {
       var previous = ofCard(state, card.id);
@@ -2760,13 +2797,72 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
       .map(function (field) { return { field: field, before: a[field], after: b[field] }; });
   }
 
-  // Le texte signé d'une réponse, sans son identifiant : la même réponse renvoyée garde le même.
-  function answer(state, item, accepted, date) {
+  // ------------------------------------------------------- réponses notées
+  // Une réponse notée : { id, number, signature, accepted, word, seen }. Elle attend « Confirmer » sur l'appareil.
+  //   id : identifiant de la demande à envoyer ; il ne change pas, pour qu'un renvoi ne compte pas deux fois ;
+  //   signature : la proposition lue ; seen : empreinte de la fiche de Bridgitte affichée, ou null.
+
+  function seenCard(state, item) {
     var current = currentCard(state, item);
+    return current ? exchange.fingerprint(current) : null;
+  }
+
+  function decisionOf(state, item) {
+    return state.decisions.find(function (decision) { return decision.number === item.number; });
+  }
+
+  function open(state, number) {
+    var item = state.review.items.find(function (other) { return other.number === number; });
+    var decision = item && decisionOf(state, item);
+    return Object.assign(changeReview(state, { shown: number, word: decision ? decision.word : '' }), { screen: 'request' });
+  }
+
+  function backToList(state, decisions, number) {
+    var returned = Object.assign({}, state.review.returned);
+    delete returned[number];
+    return Object.assign(changeReview(state, { shown: null, word: '', returned: returned }),
+      { decisions: decisions, screen: 'home', tab: 'review' });
+  }
+
+  function without(state, number) {
+    return state.decisions.filter(function (decision) { return decision.number !== number; });
+  }
+
+  function decide(state, accepted, id) {
+    var item = shownItem(state);
+    if (!item) return state;
+    return backToList(state, without(state, item.number).concat({
+      id: id, number: item.number, signature: item.signature, accepted: accepted, word: state.review.word.trim(), seen: seenCard(state, item),
+    }), item.number);
+  }
+
+  function undecide(state) { return backToList(state, without(state, state.review.shown), state.review.shown); }
+
+  // Oublie les réponses dont la proposition n'est plus là, ou dont la proposition ou la fiche a changé depuis la lecture.
+  function settle(state) {
+    return change(state, {
+      decisions: state.decisions.filter(function (decision) {
+        var item = state.review.items.find(function (other) { return other.number === decision.number; });
+        return item && item.signature === decision.signature && seenCard(state, item) === decision.seen;
+      }),
+    });
+  }
+
+  // Résultat d'une réponse envoyée. `reason` : pourquoi elle est rendue, ou null si elle est appliquée.
+  function finish(state, number, reason) {
+    var returned = Object.assign({}, state.review.returned);
+    if (reason) returned[number] = reason;
+    return Object.assign(changeReview(state, {
+      returned: returned,
+      items: reason ? state.review.items : state.review.items.filter(function (item) { return item.number !== number; }),
+    }), { decisions: without(state, number) });
+  }
+
+  // Le texte signé d'une réponse, sans son identifiant.
+  function answer(state, item, decision, date) {
     return {
-      type: accepted ? 'accord' : 'refus', auteur: state.author.trim() || 'Sans prénom', date: date,
-      proposition: item.id, numero: item.number, signature: item.signature, mot: state.review.word.trim(),
-      vue: current ? exchange.fingerprint(current) : null,
+      type: decision.accepted ? 'accord' : 'refus', auteur: state.author.trim() || 'Sans prénom', date: date,
+      proposition: item.id, numero: item.number, signature: decision.signature, mot: decision.word, vue: decision.seen,
     };
   }
 
@@ -2806,7 +2902,8 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
 
   return {
     ADMIN_LEVEL: ADMIN_LEVEL, canReview: canReview, isAdmin: isAdmin, changeReview: changeReview, toItems: toItems, shownItem: shownItem,
-    currentCard: currentCard, situation: situation, compare: compare, answer: answer, restoration: restoration,
+    currentCard: currentCard, situation: situation, compare: compare, open: open, decisionOf: decisionOf,
+    decide: decide, undecide: undecide, settle: settle, finish: finish, answer: answer, restoration: restoration,
     toVersions: toVersions, difference: difference,
   };
 });
@@ -3740,15 +3837,32 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
     if (status !== 'ready') return '<p class="aide" role="status">' + esc(t.loading) + '</p>';
     return (state.review.items.length === 0 ? '<p class="aide">' + esc(t.none) + '</p>'
       : '<ul class="liste">' + state.review.items.map(function (item) {
+        var decision = review.decisionOf(state, item);
+        var reason = state.review.returned[item.number];
         return '<li class="fiche"><p class="enonce">' + richText(item.card.question) + '</p><p class="ligne">'
-          + chip('neutre', t.types[item.type]) + '</p>' + byLine(item) + '<div class="gestes">'
-          + button('showRequest', esc(t.read), { class: 'btn petit', 'data-number': item.number }) + '</div></li>';
+          + chip('neutre', t.types[item.type])
+          + (decision ? chip(decision.accepted ? 'ok' : 'reste', decision.accepted ? t.noted.yes : t.noted.no) : '') + '</p>' + byLine(item)
+          + (decision && decision.word ? '<p class="aide libre">' + esc(fill(t.wordNoted, { text: decision.word })) + '</p>' : '')
+          + (reason ? '<p class="alerte">' + esc(reason) + '</p>' : '')
+          + '<div class="gestes">' + button('showRequest', esc(decision ? t.change : t.read), {
+            class: 'btn petit', 'data-number': item.number, disabled: state.review.busy,
+          }) + '</div></li>';
       }).join('') + '</ul>') + button('loadReview', esc(t.refresh), { class: 'btn lien large' });
+  }
+
+  function reviewFooter(state) {
+    var t = texts.review;
+    var count = state.decisions.length;
+    var progress = state.review.sending ? fill(t.sending, state.review.sending) : t.busy;
+    if (state.review.busy) return footer(state, '<p class="aide centre" role="status">' + esc(progress) + '</p>');
+    if (state.review.status !== 'ready' || count === 0) return state.message ? footer(state, '') : '';
+    return footer(state, button('confirmAnswers', esc(fill(t.confirm, { n: count })), { class: 'btn plein', 'aria-describedby': 'confirmer-aide' }));
   }
 
   function reviewScreen(state) {
     return header(state.author, settingsButton()) + '<div class="corps">' + tabs(state) + title(texts.review.title)
-      + reviewList(state) + '</div>' + (state.message ? footer(state, '') : '');
+      + reviewList(state) + (state.decisions.length > 0 && !state.review.busy
+        ? '<p class="aide centre" id="confirmer-aide">' + esc(texts.review.confirmHelp) + '</p>' : '') + '</div>' + reviewFooter(state);
   }
 
   function fieldValue(state, item, field, value) {
@@ -3800,12 +3914,12 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
         ? comparison(state, item, current) + '<details data-keep="whole"><summary>' + esc(t.whole) + '</summary>' + cardContent(item.card) + '</details>'
         : '<p class="aide">' + esc(facts) + '</p>' + cardContent(item.type === 'suppression' && current ? current : item.card))
       + '<div class="case"><label for="review-word">' + optionalLabel(fill(t.word, { name: item.author || t.someone })) + '</label>'
-      + '<textarea' + attributes({ id: 'review-word', rows: 2, 'data-action': 'setWord', placeholder: t.wordExample, disabled: state.review.busy })
+      + '<textarea' + attributes({ id: 'review-word', rows: 2, 'data-action': 'setWord', placeholder: t.wordExample })
       + '>\n' + esc(state.review.word) + '</textarea></div>'
-      + '<div class="barre">' + button('refuse', esc(t.refuse), { class: 'btn', disabled: state.review.busy })
+      + '<div class="barre">' + button('refuse', esc(t.refuse), { class: 'btn' })
       + button('accept', esc(t.accept), {
-        class: 'btn plein', disabled: state.review.busy || situation === 'taken' || situation === 'gone',
-      }) + '</div>' + (state.review.busy ? '<p class="aide centre" role="status">' + esc(t.busy) + '</p>' : '');
+        class: 'btn plein', disabled: situation === 'taken' || situation === 'gone',
+      }) + '</div>' + (review.decisionOf(state, item) ? button('undecide', esc(t.undo), { class: 'btn lien large' }) : '');
   }
 
   function requestScreen(state) {
@@ -3957,8 +4071,8 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
   var session = null;
   // Un seul échange à la fois avec les propositions en ligne.
   var busy = false;
-  // Réponses parties sans nouvelles : un renvoi garde le même identifiant. Clé : le texte de la réponse.
-  var answers = new Map();
+  // Retours à une version partis sans nouvelles : un renvoi garde le même identifiant. Clé : le texte de la demande.
+  var restorations = new Map();
   // Copies en ligne déjà lues pour l'historique, par version.
   var contents = new Map();
   var HISTORY_STEP = 10;
@@ -4154,7 +4268,7 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
 
   function useLibrary(text) {
     var content = text && library.parse(text);
-    if (content) dispatch({ type: 'libraryLoaded', themes: content.themes, cards: content.cards });
+    if (content) quietly(store.update(state, { type: 'libraryLoaded', themes: content.themes, cards: content.cards }));
     return Boolean(content);
   }
 
@@ -4300,66 +4414,110 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
     });
   }
 
-  function setReview(changes) {
-    var message = { message: state.message, success: state.success };
-    commit(Object.assign(review.changeReview(state, changes), message));
-  }
+  // Une réponse reçue plus tard ne doit pas effacer le message affiché.
+  function quietly(next) { commit(Object.assign({}, next, { message: state.message, success: state.success })); }
+
+  function setReview(changes) { quietly(review.changeReview(state, changes)); }
 
   function loadReview() {
     if (!session || !review.canReview(state)) return Promise.resolve();
+    if (state.review.busy) return Promise.resolve();
     if (state.review.status !== 'ready') setReview({ status: 'loading' });
     return Promise.all([remote().list(), refreshLibrary()]).then(function (results) {
+      if (state.review.busy) return;
       setReview({ status: 'ready', items: review.toItems(results[0], state.access.level) });
+      quietly(review.settle(state));
     }, function () { setReview({ status: 'failed' }); });
   }
 
-  // Envoie une réponse signée et attend son résultat : { status, reply }.
-  function ask(content, title) {
-    var key = JSON.stringify(content);
-    if (!answers.has(key)) answers.set(key, newId());
-    var id = answers.get(key);
+  // Envoie une demande signée. Donne une fonction qui attend son résultat : { status, reply }.
+  function post(id, content, title) {
     var text = JSON.stringify(Object.assign({ id: id }, content));
     var source = remote();
     function follow(number, tries) {
       return source.read(number).then(function (result) {
-        if (result.status !== 'pending') {
-          answers.delete(key);
-          return result;
-        }
-        if (tries >= POLL_TRIES) return result;
+        if (result.status !== 'pending' || tries >= POLL_TRIES) return result;
         return wait().then(function () { return follow(number, tries + 1); });
       });
     }
     return access.sign(session.key, text).then(function (signature) {
       return source.send({ id: id, date: content.date, number: null }, title, access.seal(text, session.level, signature));
-    }).then(function (result) { return result.answer || follow(result.number, 0); });
+    }).then(function (result) {
+      return function () { return result.answer ? Promise.resolve(result.answer) : follow(result.number, 0); };
+    });
   }
 
-  // `done` : message si la réponse est appliquée.
+  // Retour à une version. `done` : message si c'est appliqué.
   function askAndTell(content, title, done) {
     if (state.review.busy || !session) return;
     setReview({ busy: true });
-    ask(content, title).then(function (result) {
+    var key = JSON.stringify(content);
+    if (!restorations.has(key)) restorations.set(key, newId());
+    post(restorations.get(key), content, title).then(function (follow) { return follow(); }).then(function (result) {
+      if (result.status !== 'pending') restorations.delete(key);
       setReview({ busy: false });
-      if (result.status === 'accepted' && content.type !== 'refus') followPublication(POLL_TRIES);
+      if (result.status === 'accepted') followPublication(POLL_TRIES);
       if (result.status === 'accepted') return { type: 'notifySuccess', message: done };
       return { type: 'notifyProblem', message: result.status === 'pending' ? texts.review.slow : result.reply || texts.proposals.failed };
     }, function (error) {
       setReview({ busy: false });
       return { type: 'notifyProblem', message: problem(error) };
     }).then(function (notice) {
-      return loadReview().then(function () {
-        if (state.screen === 'request' && notice.type === 'notifySuccess') dispatch({ type: 'setTab', tab: 'review' });
-        dispatch(notice);
-      });
+      return loadReview().then(function () { dispatch(notice); });
     });
   }
 
-  function respond(accepted) {
-    var item = review.shownItem(state);
-    if (!item) return;
-    askAndTell(review.answer(state, item, accepted, today()), accepted ? 'Accord' : 'Refus',
-      accepted ? texts.review.accepted : texts.review.refused);
+  // Répond, puis redonne le focus à la proposition dans la liste.
+  function note(next) {
+    var number = state.review.shown;
+    commit(next);
+    var button = app.querySelector('[data-action="showRequest"][data-number="' + number + '"]');
+    if (button) button.focus();
+  }
+
+  function plural(count, one, many) { return count === 1 ? one : many.replace('{n}', count); }
+
+  // Envoie toutes les réponses notées, puis attend leurs résultats. S'arrête au premier problème : le reste est gardé.
+  function confirmAnswers() {
+    if (state.review.busy || !session) return;
+    var t = texts.review;
+    var list = state.decisions.map(function (decision) {
+      return { decision: decision, item: state.review.items.find(function (item) { return item.number === decision.number; }) };
+    }).filter(function (entry) { return entry.item; });
+    var results = [];
+    setReview({ busy: true, returned: {} });
+    list.reduce(function (previous, entry, index) {
+      return previous.then(function () {
+        setReview({ sending: { n: index + 1, total: list.length } });
+        var content = review.answer(state, entry.item, entry.decision, today());
+        return post(entry.decision.id, content, entry.decision.accepted ? 'Accord' : 'Refus');
+      }).then(function (follow) { entry.follow = follow; });
+    }, Promise.resolve()).then(function () { return null; }, function (error) { return error; }).then(function (failure) {
+      setReview({ sending: null });
+      // Les résultats de ce qui est parti, même si la suite a échoué.
+      return list.filter(function (entry) { return entry.follow; }).reduce(function (previous, entry) {
+        return previous.then(entry.follow).then(function (result) {
+          results.push(result.status);
+          if (result.status === 'pending') return;
+          var applied = result.status === 'accepted';
+          quietly(review.finish(state, entry.item.number, applied ? null : result.reply || texts.proposals.failed));
+          if (applied && entry.decision.accepted) results.published = true;
+        });
+      }, Promise.resolve()).then(function () { return failure; }, function (error) { return error; });
+    }).then(function (failure) {
+      function count(status) { return results.filter(function (other) { return other === status; }).length; }
+      var applied = count('accepted');
+      var returned = results.length - applied - count('pending');
+      var parts = [];
+      if (applied > 0) parts.push(plural(applied, t.doneOne, t.doneMany));
+      if (returned > 0) parts.push(plural(returned, t.returnedOne, t.returnedMany));
+      if (count('pending') > 0) parts.push(t.slow);
+      if (failure) parts.push(problem(failure), t.kept);
+      setReview({ busy: false });
+      if (results.published) followPublication(POLL_TRIES);
+      dispatch({ type: applied === list.length ? 'notifySuccess' : 'notifyProblem', message: parts.join(' ') });
+      if (returned > 0) refreshLibrary();
+    });
   }
 
   function contentOf(commitId) {
@@ -4377,20 +4535,14 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
       versions = review.toVersions(commits);
       return Promise.all(versions.slice(0, shown + 1).map(function (entry) { return contentOf(entry.commit); }));
     }).then(function (found) {
-      dispatchQuietly({ type: 'historyChanged', changes: {
+      quietly(store.update(state, { type: 'historyChanged', changes: {
         status: 'ready', more: versions.length > shown,
         versions: versions.slice(0, shown).map(function (entry, index) {
           var both = found[index] && found[index + 1];
           return { version: entry.version, date: entry.date, difference: both ? review.difference(found[index + 1], found[index]) : null };
         }),
-      } });
-    }).catch(function () { dispatchQuietly({ type: 'historyChanged', changes: { status: 'failed' } }); });
-  }
-
-  // Une réponse reçue plus tard ne doit pas effacer le message affiché.
-  function dispatchQuietly(action) {
-    var message = { message: state.message, success: state.success };
-    commit(Object.assign({}, store.update(state, action), message));
+      } }));
+    }).catch(function () { quietly(store.update(state, { type: 'historyChanged', changes: { status: 'failed' } })); });
   }
 
   // ----------------------------------------------------------------- envoi
@@ -4513,11 +4665,13 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
     },
     loadReview: loadReview,
     showRequest: function (data) {
-      commit(Object.assign(review.changeReview(state, { shown: Number(data.number), word: '' }), { screen: 'request' }));
+      commit(review.open(state, Number(data.number)));
     },
     closeRequest: function () { dispatch({ type: 'setTab', tab: 'review' }); },
-    accept: function () { respond(true); },
-    refuse: function () { respond(false); },
+    accept: function () { note(review.decide(state, true, newId())); },
+    refuse: function () { note(review.decide(state, false, newId())); },
+    undecide: function () { note(review.undecide(state)); },
+    confirmAnswers: confirmAnswers,
     openHistory: function () {
       dispatch({ type: 'openHistory' });
       loadHistory(state.history.versions.length);
