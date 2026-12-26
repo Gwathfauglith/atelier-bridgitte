@@ -167,6 +167,10 @@ textarea { resize: vertical; }
   text-align: left;
 }
 .bloc p { margin: 0; }
+.rappel { background: var(--rose-pale); }
+.rappel p { margin-bottom: 8px; }
+.rappel ul { margin: 0 0 10px; padding-left: 20px; }
+.repond { background: var(--violet); color: #fff; font-size: 14px; }
 .bloc .symbole { display: inline-block; min-width: 22px; }
 .enonce { font: 18px/1.35 var(--serif); }
 .ligne { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 15px; }

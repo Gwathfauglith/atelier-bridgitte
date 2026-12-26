@@ -195,12 +195,16 @@
   }
 
   function validateDeal(deal, errors) {
-    if (!isObject(deal) || Object.keys(deal).length === 0) {
+    // Le joueur seul ne montre rien : ce n'est pas un jeu.
+    if (!isObject(deal) || Object.keys(deal).every(function (key) { return key === 'joueur'; })) {
       errors.push('Le jeu est vide.');
       return;
     }
     if (has(deal, 'donneur') && SEATS.indexOf(deal.donneur) < 0) {
       errors.push('Donneur invalide : N, E, S ou O attendu.');
+    }
+    if (has(deal, 'joueur') && SEATS.indexOf(deal.joueur) < 0) {
+      errors.push('Joueur invalide : N, E, S ou O attendu.');
     }
     if (has(deal, 'vulnerabilite') && VULNERABILITIES.indexOf(deal.vulnerabilite) < 0) {
       errors.push('Vulnérabilité invalide : personne, NS, EO ou tous attendu.');
@@ -370,6 +374,7 @@
     if (Array.isArray(deal.cartesJouees) && deal.cartesJouees.length > 0) {
       result.cartesJouees = deal.cartesJouees.slice();
     }
+    if (has(deal, 'joueur') && Object.keys(result).length > 0) result.joueur = deal.joueur;
     return result;
   }
 
@@ -546,7 +551,7 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
     },
     missing: {
       question: 'la question', reponse: 'la bonne réponse', mauvaisesReponses: 'une mauvaise réponse',
-      difficulte: 'le niveau',
+      difficulte: 'le niveau', declarant: 'le mort en Nord',
     },
     confirm: {
       removeTitle: 'Supprimer cette fiche ?',
@@ -637,6 +642,18 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
         other: '{card} est dans la main {ofOwner}, mais c’est {seat} qui joue.',
         missing: '{card} n’est pas dans la main {ofSeat}.',
       },
+      player: 'Qui répond ?',
+      guessed: 'Deviné d’après le jeu. Tu peux en choisir un autre.',
+      playerIsDummy: 'Le joueur que tu avais choisi est maintenant le mort : choisis-en un autre.',
+      turnTableWhy: 'D’habitude, le déclarant est en Sud et le mort en Nord.',
+      turnTable: 'Tourner la table',
+      checkTexts: 'Vérifie ces textes, les places ont changé',
+      seatMoved: '{from} devient {to}',
+      textsChecked: 'J’ai vérifié',
+      textNames: {
+        question: 'La question', reponse: 'La bonne réponse', texte: 'Mauvaise réponse {n}',
+        pourquoi: 'Mauvaise réponse {n}, pourquoi', explication: 'Pourquoi ?',
+      },
       lead: 'Entame',
       then: 'Puis',
       undoPlay: 'Annuler la dernière carte',
@@ -655,6 +672,7 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
       wrong: 'Mauvaise réponse',
       why: 'Pourquoi ?',
       hand: 'Main {ofSeat}',
+      answers: 'Répond',
       dealer: 'Donneur : {seat}',
       vulnerability: 'Vulnérabilité : {value}',
       auction: 'Enchères',
@@ -816,6 +834,7 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
       encheres: (source.encheres || []).slice(),
       entame: source.entame || null,
       cartesJouees: (source.cartesJouees || []).slice(),
+      joueur: source.joueur || null,
     };
   }
 
@@ -841,6 +860,8 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
     if (deal.encheres.length > 0) result.encheres = deal.encheres.slice();
     if (deal.entame) result.entame = deal.entame;
     if (deal.cartesJouees.length > 0) result.cartesJouees = deal.cartesJouees.slice();
+    // Sans aucune main, la place du joueur ne veut plus rien dire.
+    if (deal.joueur && result.mains) result.joueur = deal.joueur;
     return Object.keys(result).length > 0 ? result : null;
   }
 
@@ -1015,19 +1036,107 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
     });
   }
 
-  return { TRICK_SIZE: TRICK_SIZE, contractOf: contractOf, analyse: analyse, playedCards: playedCards, playable: playable };
+  return { TRICK_SIZE: TRICK_SIZE, seatAfter: seatAfter, contractOf: contractOf, analyse: analyse, playedCards: playedCards, playable: playable };
+});
+
+// Places à la table : le mort, le joueur qui répond, et la table tournée (logique pure).
+//
+// ATTENTION : dummyOf et playerOf suivent les mêmes règles que
+// lib/features/flashcards/domain/deal_seats.dart ; les cas de test sont partagés
+// (test/fixtures/players.json).
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) {
+    module.exports = factory(require('./content-rules.js'), require('./auction.js'), require('./play.js'));
+  } else {
+    root.AtelierSeating = factory(root.ContentRules, root.AtelierAuction, root.AtelierPlay);
+  }
+})(typeof window !== 'undefined' ? window : this, function (rules, auction, play) {
+  var DECLARER_SEAT = 'S';
+  // Un mot isolé, avec sa majuscule. « Est-ce », « Est-il » : c'est le verbe.
+  var NAMED_SEAT = /(^|[^\p{L}\p{N}])(Nord|Sud|Ouest|Est(?!-\p{Ll}))(?![\p{L}\p{N}])/u;
+
+  function declarerOf(deal) {
+    var contract = play.contractOf(deal.donneur, deal.encheres);
+    return contract && contract.declarer;
+  }
+
+  function dummyOf(deal) {
+    var declarer = declarerOf(deal);
+    return declarer && play.seatAfter(declarer, 2);
+  }
+
+  // La seule main donnée hors celle du mort, sinon celle de qui doit parler, sinon null.
+  function guessPlayer(deal) {
+    var dummy = dummyOf(deal);
+    var seats = rules.SEATS.filter(function (seat) { return seat !== dummy && deal.mains[seat].length > 0; });
+    if (seats.length === 1) return seats[0];
+    var bids = deal.encheres;
+    if (!deal.donneur || bids.length === 0 || auction.isAuctionOver(bids)) return null;
+    var toSpeak = play.seatAfter(deal.donneur, bids.length % rules.SEATS.length);
+    return seats.indexOf(toSpeak) >= 0 ? toSpeak : null;
+  }
+
+  // Place du joueur : celle que la fiche précise (sauf si c'est le mort), sinon la place devinée.
+  function playerOf(deal) {
+    return deal.joueur && deal.joueur !== dummyOf(deal) ? deal.joueur : guessPlayer(deal);
+  }
+
+  // Nombre de places dont il faut tourner la table pour amener le déclarant en Sud.
+  function turnsNeeded(deal) {
+    var declarer = declarerOf(deal);
+    if (declarer === null) return 0;
+    var count = rules.SEATS.length;
+    return (rules.SEATS.indexOf(DECLARER_SEAT) - rules.SEATS.indexOf(declarer) + count) % count;
+  }
+
+  function needsTurning(deal) {
+    return turnsNeeded(deal) > 0;
+  }
+
+  function turnVulnerability(value, turns) {
+    if (turns % 2 === 0) return value;
+    return { NS: 'EO', EO: 'NS' }[value] || value;
+  }
+
+  // Les enchères et les cartes jouées sont des suites : elles suivent le donneur et le déclarant.
+  function turnTable(deal) {
+    var turns = turnsNeeded(deal);
+    function moved(seat) { return seat && play.seatAfter(seat, turns); }
+    var hands = {};
+    rules.SEATS.forEach(function (seat) { hands[moved(seat)] = deal.mains[seat]; });
+    return Object.assign({}, deal, {
+      donneur: moved(deal.donneur), joueur: moved(deal.joueur), mains: hands,
+      vulnerabilite: turnVulnerability(deal.vulnerabilite, turns),
+    });
+  }
+
+  // Textes de la fiche où une place est nommée. `index` : la mauvaise réponse concernée.
+  function textsNamingSeats(card) {
+    var all = [{ field: 'question', text: card.question }, { field: 'reponse', text: card.reponse }];
+    card.mauvaisesReponses.forEach(function (wrong, index) {
+      all.push({ field: 'texte', index: index, text: wrong.texte });
+      all.push({ field: 'pourquoi', index: index, text: wrong.pourquoi });
+    });
+    all.push({ field: 'explication', text: card.explication });
+    return all.filter(function (entry) { return NAMED_SEAT.test(entry.text); });
+  }
+
+  return {
+    declarerOf: declarerOf, dummyOf: dummyOf, playerOf: playerOf, turnsNeeded: turnsNeeded,
+    needsTurning: needsTurning, turnTable: turnTable, textsNamingSeats: textsNamingSeats,
+  };
 });
 
 // État de l'atelier et ses transformations (logique pure : aucune modification en place).
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) {
     module.exports = factory(require('./content-rules.js'), require('./texts.js'),
-      require('./auction.js'), require('./deal-builder.js'), require('./play.js'));
+      require('./auction.js'), require('./deal-builder.js'), require('./play.js'), require('./seating.js'));
   } else {
     root.AtelierStore = factory(root.ContentRules, root.AtelierTexts, root.AtelierAuction,
-      root.AtelierDealBuilder, root.AtelierPlay);
+      root.AtelierDealBuilder, root.AtelierPlay, root.AtelierSeating);
   }
-})(typeof window !== 'undefined' ? window : this, function (rules, texts, auction, builder, play) {
+})(typeof window !== 'undefined' ? window : this, function (rules, texts, auction, builder, play, seating) {
   var ID_ALPHABET = 'abcdefghijklmnopqrstuvwxyz0123456789';
   var ID_LENGTH = 8;
   // Les champs exigés pour quitter chaque étape.
@@ -1094,6 +1203,7 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
     if (isBlank(card.reponse)) missing.push('reponse');
     if (wrongAnswerIssue(card)) missing.push('mauvaisesReponses');
     if (!rules.isValidDifficulty(card.difficulte)) missing.push('difficulte');
+    if (isSoundDeal(card.jeu) && seating.needsTurning(builder.fromAppDeal(card.jeu))) missing.push('declarant');
     var complete = missing.length === 0
       && rules.validateFlashcard(rules.normalizeFlashcard(card), []).errors.length === 0;
     return { complete: complete, missing: missing };
@@ -1212,7 +1322,10 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
     var deal = currentDeal(state);
     var next = change(deal);
     if (next === deal) return state;
-    return changeCard(state, function (card) {
+    // Le mort ne joue pas : la fin des enchères peut enlever le joueur choisi.
+    var isDummy = next.joueur !== null && next.joueur === seating.dummyOf(next);
+    if (isDummy) next = assign(next, { joueur: null });
+    return changeCard(isDummy ? assign(state, { message: texts.deal.playerIsDummy }) : state, function (card) {
       var result = assign(card, {});
       var jeu = builder.toAppDeal(next);
       if (jeu) result.jeu = jeu;
@@ -1355,6 +1468,28 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
     return found && found.seat === seat ? completeHand(next, found) : next;
   }
 
+  function setPlayer(state, value) {
+    return changeDeal(state, function (deal) {
+      return value === seating.dummyOf(deal) ? deal : assign(deal, { joueur: toggled(deal.joueur, value) });
+    });
+  }
+
+  // `turned` : de combien de places la table a tourné depuis que les textes ont été vérifiés.
+  function turnTable(state) {
+    var deal = currentDeal(state);
+    var turns = seating.turnsNeeded(deal);
+    if (turns === 0) return state;
+    var editing = state.editing;
+    var named = seating.textsNamingSeats(findCard(state, editing.id)).length > 0;
+    var next = changeDeal(state, function () { return seating.turnTable(deal); });
+    return assign(next, {
+      editing: assign(editing, {
+        seat: play.seatAfter(editing.seat, turns), deduced: null,
+        turned: named ? ((editing.turned || 0) + turns) % rules.SEATS.length : null,
+      }),
+    });
+  }
+
   var handlers = {
     setAuthor: function (state, action) {
       return assign(withoutError(state, 'author'), { author: action.value });
@@ -1455,6 +1590,11 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
       return changeDeal(state, function (deal) {
         return assign(deal, { vulnerabilite: toggled(deal.vulnerabilite, action.value) });
       });
+    },
+    setPlayer: function (state, action) { return setPlayer(state, action.value); },
+    turnTable: turnTable,
+    seatsChecked: function (state) {
+      return assign(state, { editing: assign(state.editing, { turned: null }) });
     },
     bid: function (state, action) {
       return changeDeal(state, function (deal) {
@@ -1684,13 +1824,13 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) {
     module.exports = factory(require('./content-rules.js'), require('./texts.js'),
-      require('./auction.js'), require('./deal-builder.js'), require('./play.js'),
+      require('./auction.js'), require('./deal-builder.js'), require('./play.js'), require('./seating.js'),
       require('./store.js'), require('./exchange.js'));
   } else {
     root.AtelierViews = factory(root.ContentRules, root.AtelierTexts, root.AtelierAuction,
-      root.AtelierDealBuilder, root.AtelierPlay, root.AtelierStore, root.AtelierExchange);
+      root.AtelierDealBuilder, root.AtelierPlay, root.AtelierSeating, root.AtelierStore, root.AtelierExchange);
   }
-})(typeof window !== 'undefined' ? window : this, function (rules, texts, auction, builder, play, store, exchange) {
+})(typeof window !== 'undefined' ? window : this, function (rules, texts, auction, builder, play, seating, store, exchange) {
   // Nombre de contrats affichés d'emblée (paliers 1 à 3).
   var LOW_CONTRACTS = 15;
   var ENTITIES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', '\'': '&#39;' };
@@ -1981,6 +2121,41 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
     return { honors: honors, total: honors + builder.lengthPoints(cards) };
   }
 
+  // « Qui répond ? », dès qu'une carte est posée. Le mort, qui ne joue pas, n'est pas proposé.
+  function playerChoice(deal) {
+    if (rules.SEATS.every(function (seat) { return deal.mains[seat].length === 0; })) return '';
+    var dummy = seating.dummyOf(deal);
+    var player = seating.playerOf(deal);
+    var guessed = player !== null && player !== deal.joueur;
+    var places = rules.SEATS.filter(function (seat) { return seat !== dummy; }).map(function (seat) {
+      return choice('setPlayer', esc(rules.SEAT_NAMES[seat]), seat === player, { 'data-value': seat });
+    }).join('');
+    return '<h2>' + esc(texts.deal.player) + '</h2><div class="rangee">' + places + '</div>'
+      + (guessed ? '<p class="aide">' + esc(texts.deal.guessed) + '</p>' : '');
+  }
+
+  // Le déclarant n'est pas en Sud : propose de tourner la table.
+  function turnNotice(deal) {
+    if (!seating.needsTurning(deal)) return '';
+    return '<div class="bloc rappel"><p>' + esc(texts.deal.turnTableWhy) + '</p>'
+      + button('turnTable', esc(texts.deal.turnTable), { class: 'btn plein' }) + '</div>';
+  }
+
+  // Après un tour de table : les textes qui nomment une place, à relire.
+  function textsToCheck(state, card) {
+    var t = texts.deal;
+    var turned = state.editing.turned;
+    var named = turned ? seating.textsNamingSeats(card) : [];
+    if (named.length === 0) return '';
+    var moves = rules.SEATS.map(function (seat) {
+      return fill(t.seatMoved, { from: rules.SEAT_NAMES[seat], to: rules.SEAT_NAMES[play.seatAfter(seat, turned)] });
+    }).join(', ');
+    return '<div class="bloc rappel"><p><strong>' + esc(t.checkTexts) + '</strong></p>'
+      + '<p>' + esc(moves) + '.</p><ul>' + named.map(function (entry) {
+        return '<li>' + esc(fill(t.textNames[entry.field], { n: entry.index + 1 })) + ' : « ' + esc(entry.text) + ' »</li>';
+      }).join('') + '</ul>' + button('seatsChecked', esc(t.textsChecked), { class: 'btn' }) + '</div>';
+  }
+
   function handsPart(state, deal) {
     var current = state.editing.seat;
     var seats = rules.SEATS.map(function (seat) {
@@ -2009,7 +2184,7 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
             : cardName(card),
           disabled: other,
         };
-      });
+      }) + playerChoice(deal);
   }
 
   function bidHtml(bid) {
@@ -2084,7 +2259,8 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
   function auctionPart(deal) {
     var t = texts.deal;
     return dealSettings(deal)
-      + '<h2>' + esc(t.parts.auction) + '</h2>' + auctionTable(deal) + turnText(deal) + biddingBox(deal)
+      + '<h2>' + esc(t.parts.auction) + '</h2>' + auctionTable(deal) + turnText(deal) + turnNotice(deal)
+      + biddingBox(deal)
       + button('undoBid', esc(t.undoBid), { class: 'btn lien large', disabled: deal.encheres.length === 0 });
   }
 
@@ -2192,21 +2368,22 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
       return choice('setPart', esc(texts.deal.parts[name]), name === part, { 'data-part': name });
     }).join('');
     var content = part === 'auction' ? auctionPart(deal)
-      : part === 'play' ? playPart(deal) : handsPart(state, deal);
+      : turnNotice(deal) + (part === 'play' ? playPart(deal) : handsPart(state, deal));
     return title(texts.deal.title) + '<p class="aide">' + esc(texts.deal.optional) + '</p>'
       + '<div class="rangee egale onglets">' + tabs + '</div>' + content;
   }
 
   // ----------------------------------------------------------------- aperçu
 
-  function handBlock(seat, cards, full) {
+  function handBlock(seat, cards, isPlayer) {
+    var full = cards.length === rules.MAX_HAND_SIZE;
     var rows = rules.SUITS.map(function (suit) {
       var ranks = rules.RANKS.filter(function (rank) { return cards.indexOf(suit + rank) >= 0; });
       if (ranks.length === 0 && !full) return '';
       return '<p>' + symbol(suit) + ' ' + esc(ranks.join(' ') || '—') + '</p>';
     }).join('');
     return '<div class="bloc"><strong>' + esc(fill(texts.preview.hand, { ofSeat: texts.deal.ofSeat[seat] }))
-      + '</strong>' + rows + '</div>';
+      + '</strong>' + (isPlayer ? ' <span class="etat repond">' + esc(texts.preview.answers) + '</span>' : '') + rows + '</div>';
   }
 
   function dealPreview(jeu) {
@@ -2221,9 +2398,10 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
         { value: texts.deal.vulnerabilities[deal.vulnerabilite] || deal.vulnerabilite }));
     }
     var html = context.length > 0 ? '<p class="aide">' + esc(context.join(' · ')) + '</p>' : '';
+    var player = seating.playerOf(deal);
     rules.SEATS.forEach(function (seat) {
       var cards = deal.mains[seat];
-      if (cards.length > 0) html += handBlock(seat, cards, cards.length === rules.MAX_HAND_SIZE);
+      if (cards.length > 0) html += handBlock(seat, cards, seat === player);
     });
     if (deal.encheres.length > 0) {
       var bids = deal.encheres.map(bidHtml);
@@ -2275,7 +2453,8 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
     var step = state.editing.step;
     var card = state.cards.find(function (other) { return other.id === state.editing.id; });
     return header(state.storageAvailable ? texts.saved : texts.notSaved) + progress(step)
-      + '<div class="corps">' + storageWarning(state) + STEPS[step - 1](state, card) + '</div>'
+      + '<div class="corps">' + storageWarning(state) + textsToCheck(state, card)
+      + STEPS[step - 1](state, card) + '</div>'
       + footer(state,
         button('previous', esc(step === 1 ? texts.nav.home : texts.nav.previous), { class: 'btn' })
         + (step === STEPS.length
@@ -2568,7 +2747,13 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
     playCard: function (data) { dispatch({ type: 'playCard', card: data.card }); },
     setDealer: function (data) { dispatch({ type: 'setDealer', value: data.value }); },
     setVulnerability: function (data) { dispatch({ type: 'setVulnerability', value: data.value }); },
+    setPlayer: function (data) { dispatch({ type: 'setPlayer', value: data.value }); },
     bid: function (data) { dispatch({ type: 'bid', bid: data.bid }); },
+    turnTable: function () {
+      dispatch({ type: 'turnTable' });
+      // Le rappel des textes à relire est en haut de la page.
+      if (app.querySelector('[data-action="seatsChecked"]')) window.scrollTo(0, 0);
+    },
     addWrong: function () {
       dispatch({ type: 'addWrong' });
       var boxes = app.querySelectorAll('[data-action="setWrong"][data-field="texte"]');
@@ -2579,7 +2764,7 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
     share: share,
     download: download,
   };
-  ['goHome', 'previous', 'finish', 'confirm', 'cancel', 'undoBid', 'undoPlay']
+  ['goHome', 'previous', 'finish', 'confirm', 'cancel', 'undoBid', 'undoPlay', 'seatsChecked']
     .forEach(function (type) {
       clicks[type] = function () { dispatch({ type: type }); };
     });
