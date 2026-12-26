@@ -32,6 +32,7 @@
   var MAX_DIFFICULTY = 3;
   var CHICANE = '-';
   var MAX_WRONG_ANSWERS = 8;
+  var MAX_TITLE_LENGTH = 60;
   // Mauvaises réponses que l'app montre à la fois ; au-delà, elle en tire au hasard.
   var SHOWN_WRONG_ANSWERS = 3;
 
@@ -285,6 +286,8 @@
     if (typeof card.id !== 'string' || !ID_PATTERN.test(card.id)) {
       errors.push('L\'identifiant est absent ou invalide (minuscules, chiffres et tirets).');
     }
+    optionalText(card, 'titre', 'Le titre ne doit pas être vide.', errors);
+    if (isText(card.titre) && card.titre.length > MAX_TITLE_LENGTH) errors.push('Le titre est trop long (' + MAX_TITLE_LENGTH + ' caractères au plus).');
     requiredText(card, 'question', 'La question est obligatoire.', errors);
     requiredText(card, 'reponse', 'La réponse est obligatoire.', errors);
     validateWrongAnswers(card, errors);
@@ -393,6 +396,7 @@
   function normalizeFlashcard(card) {
     var result = { id: card.id };
     if (Array.isArray(card.themes) && card.themes.length > 0) result.themes = card.themes.slice();
+    if (isText(card.titre)) result.titre = card.titre.trim();
     result.question = card.question;
     result.reponse = card.reponse;
     result.mauvaisesReponses = normalizeWrongAnswers(card.mauvaisesReponses);
@@ -499,7 +503,7 @@
     parseRanks: parseRanks,
     dealPreviewLines: dealPreviewLines,
     normalizeFlashcard: normalizeFlashcard,
-    exportFlashcards: exportFlashcards,
+    MAX_TITLE_LENGTH: MAX_TITLE_LENGTH, exportFlashcards: exportFlashcards,
     exportTopics: exportTopics,
   };
 });
@@ -550,7 +554,7 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
       keptMany: '{n} fiches déjà modifiées ici : tes versions sont gardées.',
     },
     missing: {
-      question: 'la question', reponse: 'la bonne réponse', mauvaisesReponses: 'une mauvaise réponse',
+      titre: 'un titre plus court', question: 'la question', reponse: 'la bonne réponse', mauvaisesReponses: 'une mauvaise réponse',
       difficulte: 'le niveau', declarant: 'le mort en Nord',
     },
     confirm: {
@@ -679,7 +683,7 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
       changes: 'Ce qui change',
       whole: 'La fiche après le changement',
       fields: {
-        question: 'La question', reponse: 'La bonne réponse', mauvaisesReponses: 'Les mauvaises réponses',
+        titre: 'Le titre', question: 'La question', reponse: 'La bonne réponse', mauvaisesReponses: 'Les mauvaises réponses',
         explication: 'L’explication', difficulte: 'Le niveau', themes: 'Les thèmes', motsCles: 'Les mots-clés', jeu: 'Le jeu',
       },
       word: 'Un mot pour {name}',
@@ -741,8 +745,12 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
       title: 'Quelle est ta question ?',
       help: 'Écris comme si tu parlais à un ami.',
       bidHelp: 'Pour une enchère, écris 2C, 2K, 2P, 2T ou 2SA\u00a0: le symbole s’affichera tout seul. '
-        + 'Écris X pour Contre, XX pour Surcontre et P pour Passe.',
+        + 'Écris X pour Contre, XX pour Surcontre et P pour Passe. '
+        + 'Pour des points, écris 15H ou 15-17 HL.',
       shown: 'Les joueurs verront :',
+      cardTitle: 'Le titre',
+      cardTitleExample: 'Par exemple : ouvrir avec 4-4 en majeures',
+      cardTitleHelp: 'Pour retrouver la fiche dans une liste. Il ne s’affiche pas pendant la séance.',
       question: 'La question',
       questionExample: 'Par exemple : ton partenaire ouvre d’1 SA. Tu as 5 cartes à cœur. Que dis-tu ?',
       answer: 'La bonne réponse',
@@ -817,7 +825,7 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
       seatMoved: '{from} devient {to}',
       textsChecked: 'J’ai vérifié',
       textNames: {
-        question: 'La question', reponse: 'La bonne réponse', texte: 'Mauvaise réponse {n}',
+        titre: 'Le titre', question: 'La question', reponse: 'La bonne réponse', texte: 'Mauvaise réponse {n}',
         pourquoi: 'Mauvaise réponse {n}, pourquoi', explication: 'Pourquoi ?',
       },
       lead: 'Entame',
@@ -859,6 +867,7 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
     },
     errors: {
       author: 'Écris ton prénom',
+      titre: 'Le titre est trop long : 60 caractères au plus',
       question: 'Écris la question',
       reponse: 'Écris la bonne réponse',
       mauvaisesReponses: 'Écris au moins une mauvaise réponse',
@@ -960,14 +969,28 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
     return Object.prototype.hasOwnProperty.call(CALLS, key) ? { suit: null, bid: CALLS[key] } : null;
   }
 
-  // Découpe un texte en repérant les enchères (« 2C », « 1 SA », « 1sa »), isolées des autres lettres et
+  var MAX_POINTS = 40;
+
+  // « 15h », « 15-17 HL », « 15+ H » ; null si le nombre est trop grand ou l'intervalle à l'envers.
+  function pointsIn(match) {
+    var from = Number(match[3]);
+    var to = match[4] ? Number(match[4]) : null;
+    var more = Boolean(match[5] || match[7]);
+    if ((to === null ? from : to) > MAX_POINTS || (to !== null && (from >= to || more))) return null;
+    return {
+      suit: null, bid: from + (to === null ? '' : '-' + to) + (more ? '+' : '') + '\u00a0' + match[6].toUpperCase(),
+    };
+  }
+
+  // Découpe un texte en repérant les points et les enchères (« 2C », « 1 SA », « 1sa »), isolés des autres lettres et
   // chiffres. « X », « XX » et « P » (majuscules) sont Contre, Surcontre et Passe ; en toutes lettres,
   // ces mots ne sont reconnus que seuls : « contre 4P » peut vouloir dire autre chose.
   // Mêmes règles que bid_text_parser.dart dans l'app : les cas de test sont partagés.
   function splitBids(text) {
     var alone = callIn(text);
     if (alone) return [alone];
-    var pattern = /([1-7])(?:([PCKTpckt])|[ \u00a0]?[Ss][Aa])|XX?|P/g;
+    var pattern = new RegExp('([1-7])(?:([PCKTpckt])|[ \\u00a0]?[Ss][Aa])'
+      + '|(\\d{1,2})(?:[ \\u00a0]*[-–—à][ \\u00a0]*(\\d{1,2}))?(\\+)?[ \\u00a0]?([Hh][Ll][Dd]|[Hh][Ll]|[Hh])(\\+)?|XX?|P', 'g');
     var attached = /[\p{L}\p{N}]/u;
     var parts = [];
     var end = 0;
@@ -976,10 +999,18 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
       var stop = match.index + match[0].length;
       // « 2 P » : ni 2♠ ni Passe, on ne devine pas.
       var unclear = match[0] === 'P' && /[0-9][ \u00a0]$/.test(text.slice(0, match.index));
-      if (!unclear && !attached.test(text.charAt(match.index - 1)) && !attached.test(text.charAt(stop))) {
-        if (match.index > end) parts.push(text.slice(end, match.index));
-        parts.push(match[1] ? contractIn(match) : callIn(match[0]));
-        end = stop;
+      var isolated = !attached.test(text.charAt(match.index - 1)) && !attached.test(text.charAt(stop))
+        && !(match[3] && text.charAt(stop) === '+');
+      if (unclear || !isolated) {
+        // Un morceau du texte écarté peut encore compter.
+        pattern.lastIndex = match.index + 1;
+      } else {
+        var part = match[1] ? contractIn(match) : match[3] ? pointsIn(match) : callIn(match[0]);
+        if (part) {
+          if (match.index > end) parts.push(text.slice(end, match.index));
+          parts.push(part);
+          end = stop;
+        }
       }
       match = pattern.exec(text);
     }
@@ -1326,7 +1357,7 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
 
   // Textes de la fiche où une place est nommée. `index` : la mauvaise réponse concernée.
   function textsNamingSeats(card) {
-    var all = [{ field: 'question', text: card.question }, { field: 'reponse', text: card.reponse }];
+    var all = [{ field: 'titre', text: card.titre || '' }, { field: 'question', text: card.question }, { field: 'reponse', text: card.reponse }];
     card.mauvaisesReponses.forEach(function (wrong, index) {
       all.push({ field: 'texte', index: index, text: wrong.texte });
       all.push({ field: 'pourquoi', index: index, text: wrong.pourquoi });
@@ -1357,7 +1388,7 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
   // Les identifiants sont publics : jamais de prénom dedans.
   var ID_PREFIX = 'fiche-';
   // Les champs exigés pour quitter chaque étape.
-  var STEP_FIELDS = { 1: ['question', 'reponse', 'mauvaisesReponses'], 2: ['difficulte'] };
+  var STEP_FIELDS = { 1: ['titre', 'question', 'reponse', 'mauvaisesReponses'], 2: ['difficulte'] };
 
   function createState(options) {
     return {
@@ -1425,6 +1456,7 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
 
   function cardStatus(card) {
     var missing = [];
+    if ((card.titre || '').trim().length > rules.MAX_TITLE_LENGTH) missing.push('titre');
     if (isBlank(card.question)) missing.push('question');
     if (isBlank(card.reponse)) missing.push('reponse');
     if (wrongAnswerIssue(card)) missing.push('mauvaisesReponses');
@@ -1465,7 +1497,7 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
   function toCard(raw) {
     if (raw === null || typeof raw !== 'object' || typeof raw.id !== 'string' || raw.id === ''
       || typeof raw.question !== 'string' || typeof raw.reponse !== 'string'
-      || !isOptionalString(raw.explication)
+      || !isOptionalString(raw.explication) || !isOptionalString(raw.titre)
       || !isSoundDeal(raw.jeu)) {
       return null;
     }
@@ -1481,6 +1513,7 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
       explication: raw.explication || '',
       difficulte: typeof raw.difficulte === 'number' ? raw.difficulte : null,
     };
+    if (raw.titre) card.titre = raw.titre;
     if (raw.jeu !== undefined) card.jeu = raw.jeu;
     // L'atelier ne modifie pas les mots-clés, mais il les garde.
     var keywords = Array.isArray(raw.motsCles) ? raw.motsCles.filter(rules.isText) : [];
@@ -1546,7 +1579,7 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
   }
 
   function isEmpty(card) {
-    return isBlank(card.question) && isBlank(card.reponse) && isBlank(card.explication)
+    return isBlank(card.titre || '') && isBlank(card.question) && isBlank(card.reponse) && isBlank(card.explication)
       && card.mauvaisesReponses.every(isBlankWrong)
       && card.difficulte === null && card.themes.length === 0 && !card.jeu;
   }
@@ -2319,7 +2352,7 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
   }
 
   function searchable(card) {
-    var texts = [card.question, card.reponse, card.explication].concat(card.motsCles || []);
+    var texts = [card.titre || '', card.question, card.reponse, card.explication].concat(card.motsCles || []);
     card.mauvaisesReponses.forEach(function (wrong) { texts.push(wrong.texte, wrong.pourquoi); });
     return plain(texts.join(' '));
   }
@@ -2513,7 +2546,8 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
   }
 
   function title(proposal) {
-    return (TITLES[proposal.kind] + ' : ' + proposal.question.replace(/\s+/g, ' ').trim()).slice(0, 120);
+    var card = proposal.fiche || proposal.origine || {};
+    return (TITLES[proposal.kind] + ' : ' + (card.titre || proposal.question).replace(/\s+/g, ' ').trim()).slice(0, 120);
   }
 
   // ---------------------------------------------- depuis une fiche de Bridgitte
@@ -2732,7 +2766,7 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
 })(typeof window !== 'undefined' ? window : this, function (rules, store, exchange, access) {
   var NEW_CARDS_LEVEL = 2;
   var ADMIN_LEVEL = 3;
-  var FIELDS = ['question', 'reponse', 'mauvaisesReponses', 'explication', 'difficulte', 'themes', 'motsCles', 'jeu'];
+  var FIELDS = ['titre', 'question', 'reponse', 'mauvaisesReponses', 'explication', 'difficulte', 'themes', 'motsCles', 'jeu'];
 
   function change(state, changes) {
     return Object.assign({}, state, { message: null, success: false }, changes);
@@ -3072,10 +3106,18 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
     return fill(texts.home.missingOne, { what: texts.missing[status.missing[0]] });
   }
 
-  // Élément de liste : la question, l'étiquette d'état, puis `details` et `actions` (du HTML).
+  // Nom d'une fiche dans une liste : son titre puis sa question en discret, ou sa question seule.
+  function heading(card) {
+    var question = richText(card.question.trim() || texts.home.untitled);
+    var name = (card.titre || '').trim();
+    return name ? '<p class="enonce">' + richText(name) + '</p><p class="aide libre">' + question + '</p>'
+      : '<p class="enonce">' + question + '</p>';
+  }
+
+  // Élément de liste : le nom de la fiche, l'étiquette d'état, puis `details` et `actions` (du HTML).
   function cardEntry(card, status, details, actions) {
-    return '<li class="fiche"><p class="enonce">' + richText(card.question.trim() || texts.home.untitled)
-      + '</p><p class="ligne"><span class="etat ' + (status.complete ? 'ok' : 'reste') + '">'
+    return '<li class="fiche">' + heading(card)
+      + '<p class="ligne"><span class="etat ' + (status.complete ? 'ok' : 'reste') + '">'
       + esc(statusLabel(status)) + '</span>' + details + '</p>' + actions + '</li>';
   }
 
@@ -3126,7 +3168,7 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
     if (list.length === 0) return '';
     return '<h2>' + esc(t.others) + '</h2><ul class="liste">' + list.map(function (proposal) {
       var waiting = proposal.status === 'pending' || proposal.status === 'toSend';
-      return '<li class="fiche"><p class="enonce">' + richText(proposal.question) + '</p><p class="ligne">'
+      return '<li class="fiche">' + heading(proposal.fiche || proposal.origine) + '<p class="ligne">'
         + (proposal.kind === 'suppression' ? chip('neutre', t.removal) : '')
         + chip(STEP_KINDS[proposal.status] || 'neutre', t.steps[proposal.status]) + '</p>'
         + (proposal.reason ? '<p class="aide libre">' + esc(fill(t.reason, { text: proposal.reason })) + '</p>' : '')
@@ -3180,9 +3222,9 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
       + esc(found.length === 0 ? t.none : found.length === 1 ? t.one : fill(t.many, { n: found.length })) + '</p>'
       + (filtered ? button('clearFilters', esc(t.clear), { class: 'btn lien' }) : '')
       + '<ul class="liste">' + found.map(function (card) {
-        return '<li class="fiche"><p class="enonce">' + richText(card.question) + '</p><div class="ligne entre"><span>'
+        return '<li class="fiche">' + heading(card) + '<div class="ligne entre"><span>'
           + esc(cardFacts(state, card)) + '</span>'
-          + button('showCard', esc(t.show), { class: 'btn petit', 'data-id': card.id, 'aria-label': t.show + ' : ' + card.question })
+          + button('showCard', esc(t.show), { class: 'btn petit', 'data-id': card.id, 'aria-label': t.show + ' : ' + (card.titre || card.question) })
           + '</div></li>';
       }).join('') + '</ul>';
   }
@@ -3242,7 +3284,7 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
     var t = texts.proposals;
     var card = state.library.cards.find(function (other) { return other.id === state.removal.id; });
     return header(state.author) + '<div class="corps">' + title(t.removalTitle)
-      + (card ? '<p class="bulle">' + richText(card.question) + '</p>' : '') + '<p class="aide">' + esc(review.isAdmin(state) ? texts.admin.removalHelp : t.removalHelp) + '</p>'
+      + (card ? '<div class="bulle">' + heading(card) + '</div>' : '') + '<p class="aide">' + esc(review.isAdmin(state) ? texts.admin.removalHelp : t.removalHelp) + '</p>'
       + '<div class="case">' + textInput('reason', esc(t.why), state.removal.reason, Object.assign(
         { rows: 3, 'data-action': 'setReason', placeholder: t.whyExample }, errorAttributes(state, 'reason')))
       + errorText(state, 'reason') + '</div></div>'
@@ -3256,7 +3298,7 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
     var keywords = card && card.motsCles || [];
     return header('') + '<div class="corps">' + title(t.card)
       + (card
-        ? '<p class="aide">' + esc(cardFacts(state, card)) + '</p>' + cardContent(card)
+        ? cardTitle(card) + '<p class="aide">' + esc(cardFacts(state, card)) + '</p>' + cardContent(card)
           + (keywords.length > 0 ? '<p class="aide">' + esc(fill(t.keywords, { list: keywords.join(', ') })) + '</p>' : '')
         : '<p>' + esc(t.gone) + '</p>')
       + (card ? cardProposals(state, card) : '') + '</div>' + footer(state, button('closeCard', esc(t.back), { class: 'btn large' }));
@@ -3293,6 +3335,10 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
   function livePreview(text) {
     var found = auction.splitBids(text).some(function (part) { return typeof part !== 'string'; });
     return found ? '<small>' + esc(texts.question.shown) + '</small> ' + richText(text) : '';
+  }
+
+  function cardTitle(card) {
+    return card.titre ? '<h2>' + richText(card.titre) + '</h2>' : '';
   }
 
   // Une zone de saisie et son rendu en direct ; `values` complète les attributs de la zone.
@@ -3348,13 +3394,26 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
   // Seule partie redessinée pendant la saisie de la question.
   function similarNotice(state, card) {
     var other = proposals.similar(state, card);
-    return other ? '<p class="alerte">' + esc(texts.proposals.similar) + '<br>' + richText(other.question) + '</p>' : '';
+    return other ? '<p class="alerte">' + esc(texts.proposals.similar) + '<br>' + richText(other.titre || other.question) + '</p>' : '';
+  }
+
+  function titleField(state, card) {
+    var t = texts.question;
+    var value = card.titre || '';
+    var errors = errorAttributes(state, 'titre');
+    errors['aria-describedby'] = ['titre-aide', errors['aria-describedby']].filter(Boolean).join(' ');
+    return '<div class="case"><label for="titre">' + optionalLabel(t.cardTitle) + '</label>'
+      + '<input type="text" id="titre" autocomplete="off" data-action="setText" data-field="titre"'
+      + attributes(Object.assign({ value: value, maxlength: rules.MAX_TITLE_LENGTH, placeholder: t.cardTitleExample }, errors)) + '>'
+      + '<p class="rendu libre" data-live="titre">' + livePreview(value) + '</p>'
+      + '<p class="aide" id="titre-aide">' + esc(t.cardTitleHelp) + '</p>' + errorText(state, 'titre') + '</div>';
   }
 
   function questionStep(state, card) {
     var t = texts.question;
     return title(t.title) + '<p class="aide">' + esc(t.help) + '</p>'
       + '<p class="aide">' + esc(t.bidHelp) + '</p>'
+      + titleField(state, card)
       + textArea(state, card, 'question', esc(t.question), t.questionExample, 4)
       + '<div data-similar role="status">' + similarNotice(state, card) + '</div>'
       + textArea(state, card, 'reponse', esc(t.answer), t.answerExample, 2)
@@ -3839,7 +3898,7 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
       : '<ul class="liste">' + state.review.items.map(function (item) {
         var decision = review.decisionOf(state, item);
         var reason = state.review.returned[item.number];
-        return '<li class="fiche"><p class="enonce">' + richText(item.card.question) + '</p><p class="ligne">'
+        return '<li class="fiche">' + heading(item.card) + '<p class="ligne">'
           + chip('neutre', t.types[item.type])
           + (decision ? chip(decision.accepted ? 'ok' : 'reste', decision.accepted ? t.noted.yes : t.noted.no) : '') + '</p>' + byLine(item)
           + (decision && decision.word ? '<p class="aide libre">' + esc(fill(t.wordNoted, { text: decision.word })) + '</p>' : '')
@@ -3912,7 +3971,7 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
       }).join('')
       + (item.type === 'changement' && current
         ? comparison(state, item, current) + '<details data-keep="whole"><summary>' + esc(t.whole) + '</summary>' + cardContent(item.card) + '</details>'
-        : '<p class="aide">' + esc(facts) + '</p>' + cardContent(item.type === 'suppression' && current ? current : item.card))
+        : cardTitle(item.card) + '<p class="aide">' + esc(facts) + '</p>' + cardContent(item.type === 'suppression' && current ? current : item.card))
       + '<div class="case"><label for="review-word">' + optionalLabel(fill(t.word, { name: item.author || t.someone })) + '</label>'
       + '<textarea' + attributes({ id: 'review-word', rows: 2, 'data-action': 'setWord', placeholder: t.wordExample })
       + '>\n' + esc(state.review.word) + '</textarea></div>'
@@ -3935,7 +3994,7 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
     var t = texts.history;
     function lines(list, template, name) {
       return list.map(function (one) {
-        return '<li>' + fill(esc(template), { text: name === 'nom' ? esc(one.nom) : richText(one.question) }) + '</li>';
+        return '<li>' + fill(esc(template), { text: name === 'nom' ? esc(one.nom) : richText(one.titre || one.question) }) + '</li>';
       }).join('');
     }
     var found = entry.difference;
