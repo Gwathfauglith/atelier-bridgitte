@@ -563,6 +563,9 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
       noDealerTitle: 'Enlever le donneur ?',
       noDealer: 'Enlever',
       cancel: 'Annuler',
+      restoreTitle: 'Revenir à cette version ?',
+      restoreText: 'Les fiches et les thèmes redeviendront ceux du {date}. La version actuelle restera dans l’historique.',
+      restore: 'Revenir',
     },
     access: {
       hello: 'Bonjour ! Mon atelier est privé. Écris le code qu’on t’a donné.',
@@ -638,6 +641,76 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
       denied: 'L’envoi est refusé pour le moment. Réessaie dans quelques minutes.',
       failed: 'L’envoi n’a pas marché.',
       similar: 'Une fiche de Bridgitte ressemble à la tienne :',
+    },
+    admin: {
+      send: 'Enregistrer dans Bridgitte',
+      readyOne: '1 modification prête.',
+      readyMany: '{n} modifications prêtes.',
+      help: 'Pas besoin d’un autre accord : Bridgitte sera à jour en une minute environ.',
+      sentOne: 'C’est parti. Bridgitte sera à jour dans une minute environ.',
+      sentMany: '{n} modifications parties. Bridgitte sera à jour dans une minute environ.',
+      done: 'C’est enregistré dans Bridgitte.',
+      refused: 'Bridgitte n’a pas tout pris : regarde la réponse sous la fiche.',
+      change: 'Modifier cette fiche',
+      remove: 'Supprimer de Bridgitte',
+      removalHelp: 'Elle sera retirée de Bridgitte. Tu pourras la retrouver dans l’historique.',
+      sendRemoval: 'Supprimer',
+      asked: 'La suppression de cette fiche est en cours.',
+    },
+    review: {
+      title: 'À valider',
+      loading: 'Je cherche les propositions…',
+      failed: 'Je n’arrive pas à lire les propositions.',
+      none: 'Rien à relire pour le moment.',
+      refresh: 'Actualiser',
+      read: 'Relire',
+      by: 'Proposée par {name}, le {date}',
+      types: { ajout: 'Nouvelle fiche', changement: 'Changement', suppression: 'Suppression' },
+      gone: 'Cette proposition n’est plus à relire.',
+      newTheme: 'Nouveau thème : {name}',
+      taken: 'Cette fiche est déjà dans Bridgitte : tu peux seulement refuser.',
+      missing: 'Cette fiche n’est plus dans Bridgitte : tu peux seulement refuser.',
+      moved: 'Attention : la fiche de Bridgitte a changé depuis cette proposition. Si tu acceptes, tu remplaces la version actuelle.',
+      movedRemoval: 'Attention : la fiche de Bridgitte a changé depuis cette demande. Voici la version actuelle.',
+      nothing: 'Bridgitte a déjà exactement cette version.',
+      before: 'Avant',
+      after: 'Après',
+      empty: '(rien)',
+      changes: 'Ce qui change',
+      whole: 'La fiche après le changement',
+      fields: {
+        question: 'La question', reponse: 'La bonne réponse', mauvaisesReponses: 'Les mauvaises réponses',
+        explication: 'L’explication', difficulte: 'Le niveau', themes: 'Les thèmes', motsCles: 'Les mots-clés', jeu: 'Le jeu',
+      },
+      word: 'Un mot pour {name}',
+      wordExample: 'Par exemple : merci, très bonne question !',
+      accept: 'Accepter',
+      refuse: 'Refuser',
+      back: 'Retour à la liste',
+      busy: 'En cours… Cela prend une minute environ.',
+      accepted: 'C’est accepté : Bridgitte est à jour.',
+      refused: 'C’est refusé.',
+      slow: 'C’est envoyé, mais la réponse tarde. Regarde la liste dans quelques minutes.',
+      someone: 'cette personne',
+    },
+    history: {
+      title: 'Historique',
+      open: 'Voir l’historique',
+      help: 'Chaque changement garde la version d’avant : on peut toujours y revenir.',
+      loading: 'Je cherche les versions…',
+      failed: 'Je n’arrive pas à lire l’historique.',
+      current: 'Version actuelle',
+      restore: 'Revenir à cette version',
+      added: 'Ajoutée : {text}',
+      changed: 'Changée : {text}',
+      removed: 'Supprimée : {text}',
+      theme: 'Thème ajouté ou renommé : {text}',
+      lostTheme: 'Thème enlevé : {text}',
+      nothing: 'Première version, ou rien de changé dans les fiches.',
+      more: 'Voir plus',
+      restored: 'C’est fait : Bridgitte est revenue à cette version.',
+      download: 'Télécharger toutes les fiches',
+      downloaded: 'Le fichier « {name} » est prêt.',
     },
     settings: {
       title: 'Paramètres',
@@ -1283,6 +1356,10 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
       access: options.access || { status: 'open', level: null, error: null, typed: '' },
       tab: 'mine', removal: null, sending: null, askAuthor: false,
       library: { status: 'loading', themes: [], cards: [], query: '', theme: '', level: 0, shown: null },
+      // Propositions à relire. `busy` : une réponse est en cours. `shown` : numéro de la demande ouverte.
+      review: { status: 'idle', items: [], shown: null, word: '', busy: false },
+      // `versions` : [{ version, date, difference }], la plus récente d'abord.
+      history: { status: 'idle', versions: [], more: false },
     };
   }
 
@@ -1716,7 +1793,9 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
     },
     setTab: function (state, action) { return assign(goHome(state), { tab: action.tab }); },
     libraryLoaded: function (state, action) {
-      return changeLibrary(state, { status: 'ready', themes: action.themes, cards: action.cards });
+      // Les thèmes de la base remplacent ceux livrés avec la page.
+      return changeLibrary(assign(settleThemes(state, action.themes), { appThemes: action.themes }),
+        { status: 'ready', themes: action.themes, cards: action.cards });
     },
     // Les fiches déjà chargées restent consultables.
     libraryFailed: function (state) {
@@ -1735,6 +1814,13 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
       return changeLibrary(assign(state, { screen: 'card', errors: {}, askAuthor: isBlank(state.author) }), { shown: action.id });
     },
     sendingStep: function (state, action) { return assign(state, { sending: action.step }); },
+    historyChanged: function (state, action) {
+      return assign(state, { history: assign(state.history, action.changes) });
+    },
+    openHistory: function (state) { return assign(goHome(state), { screen: 'history' }); },
+    askRestore: function (state, action) {
+      return assign(state, { confirm: { type: 'restore', version: action.version, date: action.date } });
+    },
     openSettings: function (state) { return assign(goHome(state), { screen: 'settings' }); },
     setAppearance: function (state, action) {
       return appearance.isChoice(action.value) ? assign(state, { appearance: action.value }) : state;
@@ -2374,6 +2460,8 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
   function message(state, proposal) {
     var card = proposal.fiche;
     var content = { id: proposal.id, type: proposal.kind, auteur: state.author.trim(), date: proposal.date };
+    // L'administrateur modifie Bridgitte sans autre accord ; GitHub vérifie son niveau.
+    if (state.access.level === 3) content.direct = true;
     if (proposal.kind === 'suppression') {
       content.origine = proposal.origine;
       content.motif = proposal.reason;
@@ -2481,9 +2569,10 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
   }
 })(typeof window !== 'undefined' ? window : this, function (access) {
   var REPOSITORY = 'https://api.github.com/repos/Gwathfauglith/bridgitte-propositions';
+  var CONTENT = 'https://api.github.com/repos/Gwathfauglith/bridgitte-contenu';
   var PAGE_SIZE = 100;
   var MAX_PAGES = 20;
-  var LABELS = { acceptee: 'accepted', refusee: 'refused', 'non-valable': 'invalid', doublon: 'invalid' };
+  var LABELS = { acceptee: 'accepted', refusee: 'refused', 'non-valable': 'invalid', doublon: 'invalid', appliquee: 'accepted', renvoyee: 'refused' };
 
   function failure(kind) {
     return Object.assign(new Error(kind), { kind: kind });
@@ -2496,19 +2585,21 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
   }
 
   function connect(options) {
-    function request(method, path, body) {
-      return options.fetch(REPOSITORY + path, {
+    function call(method, url, body, accept) {
+      return options.fetch(url, {
         method: method, cache: 'no-store', body: body && JSON.stringify(body),
         headers: {
-          Authorization: 'Bearer ' + options.token, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28',
+          Authorization: 'Bearer ' + options.token, Accept: accept || 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28',
         },
       }).catch(function () { throw failure('offline'); }).then(function (response) {
         if (response.status === 404 || response.status === 410) throw failure('missing');
         if (response.status === 401 || response.status === 403 || response.status === 429) throw failure('denied');
         if (!response.ok) throw failure('failed');
-        return response.json();
+        return accept ? response.text() : response.json();
       });
     }
+
+    function request(method, path, body) { return call(method, REPOSITORY + path, body); }
 
     function answerOf(issue) {
       var status = statusOf(issue);
@@ -2569,10 +2660,155 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
       });
     }
 
-    return { read: read, send: send, withdraw: withdraw };
+    // Toutes les demandes ouvertes.
+    function list(page) {
+      var number = page || 1;
+      return request('GET', '/issues?state=open&per_page=' + PAGE_SIZE + '&page=' + number).then(function (issues) {
+        if (issues.length < PAGE_SIZE || number >= MAX_PAGES) return issues;
+        return list(number + 1).then(function (others) { return issues.concat(others); });
+      });
+    }
+
+    // Texte de la copie en ligne à une version donnée (la dernière par défaut), sans attendre le cache du site.
+    function content(commit) {
+      return call('GET', CONTENT + '/contents/contenu.json?ref=' + (commit || 'main'), undefined, 'application/vnd.github.raw+json');
+    }
+
+    function commits() { return call('GET', CONTENT + '/commits?per_page=' + PAGE_SIZE); }
+
+    return { read: read, send: send, withdraw: withdraw, list: list, content: content, commits: commits };
   }
 
   return { connect: connect, statusOf: statusOf };
+});
+
+// Relire les propositions, y répondre, et parcourir les versions de la base (logique pure).
+// Une proposition à relire : { number, id, type, author, date, card, origin, reason, themes, signature }.
+//   card : ce qui est proposé (la fiche à supprimer, pour une suppression) ; origin : version de Bridgitte d'où elle part.
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) {
+    module.exports = factory(require('./content-rules.js'), require('./store.js'), require('./exchange.js'),
+      require('./access.js'));
+  } else {
+    root.AtelierReview = factory(root.ContentRules, root.AtelierStore, root.AtelierExchange, root.AtelierAccess);
+  }
+})(typeof window !== 'undefined' ? window : this, function (rules, store, exchange, access) {
+  var NEW_CARDS_LEVEL = 2;
+  var ADMIN_LEVEL = 3;
+  var FIELDS = ['question', 'reponse', 'mauvaisesReponses', 'explication', 'difficulte', 'themes', 'motsCles', 'jeu'];
+
+  function change(state, changes) {
+    return Object.assign({}, state, { message: null, success: false }, changes);
+  }
+
+  function changeReview(state, changes) {
+    return change(state, { review: Object.assign({}, state.review, changes) });
+  }
+
+  function canReview(state) { return state.access.level >= NEW_CARDS_LEVEL; }
+  function isAdmin(state) { return state.access.level >= ADMIN_LEVEL; }
+
+  function toItem(issue, level) {
+    var request = access.unseal(issue.body);
+    var content = request && request.content;
+    if (!content || ['ajout', 'changement', 'suppression'].indexOf(content.type) < 0) return null;
+    if (level < ADMIN_LEVEL && content.type !== 'ajout') return null;
+    // Modification de l'administrateur : GitHub l'applique sans autre accord.
+    if (content.direct === true && request.level === ADMIN_LEVEL) return null;
+    var origin = content.origine ? store.toCard(content.origine) : null;
+    var card = content.type === 'suppression' ? origin : store.toCard(content.fiche);
+    if (!card || (content.type !== 'ajout' && !origin)) return null;
+    return {
+      number: issue.number, id: content.id, type: content.type, author: String(content.auteur || ''),
+      date: String(content.date || ''), card: card, origin: origin, reason: String(content.motif || ''),
+      themes: Array.isArray(content.themes) ? content.themes.filter(store.isTheme) : [], signature: request.signature,
+    };
+  }
+
+  // Les plus anciennes d'abord.
+  function toItems(issues, level) {
+    return issues.map(function (issue) { return toItem(issue, level); }).filter(Boolean)
+      .sort(function (a, b) { return a.number - b.number; });
+  }
+
+  function shownItem(state) {
+    return state.review.items.find(function (item) { return item.number === state.review.shown; });
+  }
+
+  // La fiche actuelle de Bridgitte, ou undefined.
+  function currentCard(state, item) {
+    return state.library.cards.find(function (card) { return card.id === item.card.id; });
+  }
+
+  // same, moved (la fiche a changé depuis), gone (elle n'y est plus) ou taken (elle y est déjà).
+  function situation(state, item) {
+    var current = currentCard(state, item);
+    if (item.type === 'ajout') return current ? 'taken' : 'same';
+    if (!current) return 'gone';
+    return exchange.fingerprint(current) === exchange.fingerprint(item.origin) ? 'same' : 'moved';
+  }
+
+  // Champs différents : [{ field, before, after }].
+  function compare(before, after) {
+    var a = rules.normalizeFlashcard(before);
+    var b = rules.normalizeFlashcard(after);
+    function key(field, card) {
+      var value = card[field];
+      return JSON.stringify(field === 'themes' && value ? value.slice().sort() : value);
+    }
+    return FIELDS.filter(function (field) { return key(field, a) !== key(field, b); })
+      .map(function (field) { return { field: field, before: a[field], after: b[field] }; });
+  }
+
+  // Le texte signé d'une réponse, sans son identifiant : la même réponse renvoyée garde le même.
+  function answer(state, item, accepted, date) {
+    var current = currentCard(state, item);
+    return {
+      type: accepted ? 'accord' : 'refus', auteur: state.author.trim() || 'Sans prénom', date: date,
+      proposition: item.id, numero: item.number, signature: item.signature, mot: state.review.word.trim(),
+      vue: current ? exchange.fingerprint(current) : null,
+    };
+  }
+
+  function restoration(state, version, date) {
+    return { type: 'retour', auteur: state.author.trim() || 'Sans prénom', date: date, version: version };
+  }
+
+  // -------------------------------------------------------------- historique
+
+  // Versions publiées, de la plus récente à la plus ancienne : [{ commit, version, date }].
+  function toVersions(commits) {
+    return commits.map(function (entry) {
+      var found = /^Base: ([0-9a-f]{40})$/m.exec(entry.commit.message);
+      return found && { commit: entry.sha, version: found[1], date: entry.commit.committer.date };
+    }).filter(Boolean);
+  }
+
+  // Ce qui change de `older` à `newer` (contenus lus par library.parse).
+  function difference(older, newer) {
+    function byId(list) { return new Map(list.map(function (entry) { return [entry.id, entry]; })); }
+    var before = byId(older.cards);
+    var after = byId(newer.cards);
+    var known = byId(older.themes);
+    var kept = byId(newer.themes);
+    return {
+      added: newer.cards.filter(function (card) { return !before.has(card.id); }),
+      changed: newer.cards.filter(function (card) {
+        return before.has(card.id) && exchange.fingerprint(before.get(card.id)) !== exchange.fingerprint(card);
+      }),
+      removed: older.cards.filter(function (card) { return !after.has(card.id); }),
+      themes: newer.themes.filter(function (theme) {
+        return !known.has(theme.id) || known.get(theme.id).nom !== theme.nom;
+      }),
+      lostThemes: older.themes.filter(function (theme) { return !kept.has(theme.id); }),
+    };
+  }
+
+  return {
+    ADMIN_LEVEL: ADMIN_LEVEL, canReview: canReview, isAdmin: isAdmin, changeReview: changeReview, toItems: toItems, shownItem: shownItem,
+    currentCard: currentCard, situation: situation, compare: compare, answer: answer, restoration: restoration,
+    toVersions: toVersions, difference: difference,
+  };
 });
 
 // Un rendu HTML par écran (logique pure). Tout texte saisi ou lu dans un fichier passe par esc().
@@ -2581,14 +2817,15 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
     module.exports = factory(require('./content-rules.js'), require('./texts.js'),
       require('./auction.js'), require('./deal-builder.js'), require('./play.js'), require('./seating.js'),
       require('./store.js'), require('./exchange.js'), require('./appearance.js'),
-      require('./library.js'), require('./proposals.js'));
+      require('./library.js'), require('./proposals.js'),
+      require('./review.js'));
   } else {
     root.AtelierViews = factory(root.ContentRules, root.AtelierTexts, root.AtelierAuction,
       root.AtelierDealBuilder, root.AtelierPlay, root.AtelierSeating, root.AtelierStore, root.AtelierExchange,
       root.AtelierAppearance, root.AtelierLibrary,
-      root.AtelierProposals);
+      root.AtelierProposals, root.AtelierReview);
   }
-})(typeof window !== 'undefined' ? window : this, function (rules, texts, auction, builder, play, seating, store, exchange, appearance, library, proposals) {
+})(typeof window !== 'undefined' ? window : this, function (rules, texts, auction, builder, play, seating, store, exchange, appearance, library, proposals, review) {
   // Nombre de contrats affichés d'emblée (paliers 1 à 3).
   var LOW_CONTRACTS = 15;
   var ENTITIES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', '\'': '&#39;' };
@@ -2712,9 +2949,13 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
   // ----------------------------------------------------------------- accueil
 
   function tabs(state) {
+    var count = state.review.items.length;
     return '<div class="rangee egale onglets" role="group">'
       + choice('setTab', esc(texts.home.title), state.tab === 'mine', { 'data-tab': 'mine' })
-      + choice('setTab', esc(texts.library.title), state.tab === 'library', { 'data-tab': 'library' }) + '</div>';
+      + choice('setTab', esc(texts.library.title), state.tab === 'library', { 'data-tab': 'library' })
+      + (review.canReview(state)
+        ? choice('setTab', esc(texts.review.title) + (count > 0 ? ' (' + count + ')' : ''), state.tab === 'review', { 'data-tab': 'review' })
+        : '') + '</div>';
   }
 
   function welcome(state) {
@@ -2818,7 +3059,7 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
       + button('resume', esc(texts.welcome.resume), { class: 'btn lien large' })
       + otherRequests(state) + '</div>'
       + footer(state, button('openSend',
-        esc(texts.home.send) + (count > 0 ? ' (' + count + ')' : ''), { class: 'btn plein' }));
+        esc(review.isAdmin(state) ? texts.admin.send : texts.home.send) + (count > 0 ? ' (' + count + ')' : ''), { class: 'btn plein' }));
   }
 
   // ---------------------------------------------------- fiches de Bridgitte
@@ -2893,22 +3134,23 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
   // Le prénom n'est demandé ici qu'à qui n'a encore rien écrit.
   function cardProposals(state, card) {
     var t = texts.proposals;
+    var admin = review.isAdmin(state) ? texts.admin : null;
     return '<div class="demandes">' + (state.askAuthor ? authorField(state) : '')
-      + button('proposeChange', esc(t.proposeChange), { class: 'btn large' })
-      + (proposals.removalOf(state, card.id) ? '<p class="aide centre">' + esc(t.alreadyAsked) + '</p>'
-        : button('askRemoval', esc(t.proposeRemoval), { class: 'btn lien large' })) + '</div>';
+      + button('proposeChange', esc(admin ? admin.change : t.proposeChange), { class: 'btn large' })
+      + (proposals.removalOf(state, card.id) ? '<p class="aide centre">' + esc(admin ? admin.asked : t.alreadyAsked) + '</p>'
+        : button('askRemoval', esc(admin ? admin.remove : t.proposeRemoval), { class: 'btn lien large' })) + '</div>';
   }
 
   function removalScreen(state) {
     var t = texts.proposals;
     var card = state.library.cards.find(function (other) { return other.id === state.removal.id; });
     return header(state.author) + '<div class="corps">' + title(t.removalTitle)
-      + (card ? '<p class="bulle">' + richText(card.question) + '</p>' : '') + '<p class="aide">' + esc(t.removalHelp) + '</p>'
+      + (card ? '<p class="bulle">' + richText(card.question) + '</p>' : '') + '<p class="aide">' + esc(review.isAdmin(state) ? texts.admin.removalHelp : t.removalHelp) + '</p>'
       + '<div class="case">' + textInput('reason', esc(t.why), state.removal.reason, Object.assign(
         { rows: 3, 'data-action': 'setReason', placeholder: t.whyExample }, errorAttributes(state, 'reason')))
       + errorText(state, 'reason') + '</div></div>'
       + footer(state, button('goHome', esc(texts.confirm.cancel), { class: 'btn' })
-        + button('sendRemoval', esc(t.sendRemoval), { class: 'btn plein' }));
+        + button('sendRemoval', esc(review.isAdmin(state) ? texts.admin.sendRemoval : t.sendRemoval), { class: 'btn plein' }));
   }
 
   function cardScreen(state) {
@@ -3446,15 +3688,16 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
 
   function readyToPropose(state, ready) {
     var t = texts.proposals;
+    var words = review.isAdmin(state) ? texts.admin : t;
     var count = ready.cards.length + ready.others.length;
     var left = state.cards.filter(function (card) { return !store.cardStatus(card).complete; }).length;
     var name = state.author.trim();
     return bridgitte(130) + title(name ? fill(texts.send.thanks, { name: name }) : texts.send.thanksAnonymous)
-      + '<p class="aide">' + esc(plural(count, t.readyOne, t.readyMany))
+      + '<p class="aide">' + esc(plural(count, words.readyOne, words.readyMany))
       + (left > 0 ? '<br>' + esc(plural(left, texts.send.leftOne, texts.send.leftMany)) : '')
       + (ready.unchanged.length > 0 ? '<br>' + esc(plural(ready.unchanged.length, t.unchangedOne, t.unchangedMany)) : '')
-      + '</p><p class="aide">' + esc(t.help) + '</p>'
-      + button('propose', esc(state.sending ? fill(t.sending, state.sending) : t.send),
+      + '</p><p class="aide">' + esc(words.help) + '</p>'
+      + button('propose', esc(state.sending ? fill(t.sending, state.sending) : words.send),
         { class: 'btn plein large', disabled: Boolean(state.sending) });
   }
 
@@ -3475,7 +3718,145 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
       + footer(state, button('goHome', esc(texts.nav.home), { class: 'btn large' }));
   }
 
+  // ---------------------------------------------------------------- à valider
+
+  function dayOf(iso) {
+    var found = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso);
+    return found ? found[3] + '/' + found[2] + '/' + found[1] : iso;
+  }
+
+  function byLine(item) {
+    return '<p class="aide">' + esc(fill(texts.review.by, { name: item.author || texts.review.someone, date: dayOf(item.date) })) + '</p>';
+  }
+
+  function failedNotice(text, action) {
+    return '<p class="alerte" role="alert">' + esc(text) + '</p>' + button(action, esc(texts.library.retry), { class: 'btn large' });
+  }
+
+  function reviewList(state) {
+    var t = texts.review;
+    var status = state.review.status;
+    if (status === 'failed') return failedNotice(t.failed, 'loadReview');
+    if (status !== 'ready') return '<p class="aide" role="status">' + esc(t.loading) + '</p>';
+    return (state.review.items.length === 0 ? '<p class="aide">' + esc(t.none) + '</p>'
+      : '<ul class="liste">' + state.review.items.map(function (item) {
+        return '<li class="fiche"><p class="enonce">' + richText(item.card.question) + '</p><p class="ligne">'
+          + chip('neutre', t.types[item.type]) + '</p>' + byLine(item) + '<div class="gestes">'
+          + button('showRequest', esc(t.read), { class: 'btn petit', 'data-number': item.number }) + '</div></li>';
+      }).join('') + '</ul>') + button('loadReview', esc(t.refresh), { class: 'btn lien large' });
+  }
+
+  function reviewScreen(state) {
+    return header(state.author, settingsButton()) + '<div class="corps">' + tabs(state) + title(texts.review.title)
+      + reviewList(state) + '</div>' + (state.message ? footer(state, '') : '');
+  }
+
+  function fieldValue(state, item, field, value) {
+    if (value === undefined) return '<p class="aide">' + esc(texts.review.empty) + '</p>';
+    if (field === 'jeu') return dealPreview(value);
+    if (field === 'mauvaisesReponses') {
+      return '<ul>' + value.map(function (wrong) {
+        return answerItem('faux', texts.preview.wrong, '✗', wrong.texte, wrong.pourquoi);
+      }).join('') + '</ul>';
+    }
+    if (field === 'difficulte') return '<p>' + esc(texts.classify.levels[value - 1]) + '</p>';
+    if (field === 'motsCles') return '<p>' + esc(value.join(', ')) + '</p>';
+    if (field === 'themes') {
+      return '<p>' + esc(value.map(function (id) {
+        var theme = state.library.themes.concat(item.themes).find(function (other) { return other.id === id; });
+        return theme ? theme.nom : id;
+      }).join(', ')) + '</p>';
+    }
+    return '<p class="libre">' + richText(value) + '</p>';
+  }
+
+  function comparison(state, item, current) {
+    var t = texts.review;
+    var changes = review.compare(current, item.card);
+    if (changes.length === 0) return '<p class="aide">' + esc(t.nothing) + '</p>';
+    return '<h2>' + esc(t.changes) + '</h2>' + changes.map(function (entry) {
+      return '<section class="bloc comparaison" data-changed="' + entry.field + '"><h3>' + esc(t.fields[entry.field]) + '</h3>'
+        + '<div class="avant"><p class="repere">' + esc(t.before) + '</p>' + fieldValue(state, item, entry.field, entry.before) + '</div>'
+        + '<div class="apres"><p class="repere">' + esc(t.after) + '</p>' + fieldValue(state, item, entry.field, entry.after) + '</div></section>';
+    }).join('');
+  }
+
+  function requestContent(state, item) {
+    var t = texts.review;
+    var situation = review.situation(state, item);
+    var current = review.currentCard(state, item);
+    var warning = { taken: t.taken, gone: t.missing, moved: item.type === 'suppression' ? t.movedRemoval : t.moved }[situation];
+    var newThemes = item.themes.filter(function (theme) {
+      return !state.library.themes.some(function (other) { return other.id === theme.id; });
+    });
+    var facts = [texts.classify.levels[item.card.difficulte - 1]].concat(themeNames(state, item.card)).filter(Boolean).join(' · ');
+    return '<p class="ligne">' + chip('neutre', t.types[item.type]) + '</p>' + byLine(item)
+      + (item.reason ? '<p class="bulle libre">' + esc(fill(texts.proposals.reason, { text: item.reason })) + '</p>' : '')
+      + (warning ? '<p class="alerte">' + esc(warning) + '</p>' : '')
+      + newThemes.map(function (theme) {
+        return '<p class="aide">' + esc(fill(t.newTheme, { name: theme.nom })) + '</p>';
+      }).join('')
+      + (item.type === 'changement' && current
+        ? comparison(state, item, current) + '<details data-keep="whole"><summary>' + esc(t.whole) + '</summary>' + cardContent(item.card) + '</details>'
+        : '<p class="aide">' + esc(facts) + '</p>' + cardContent(item.type === 'suppression' && current ? current : item.card))
+      + '<div class="case"><label for="review-word">' + optionalLabel(fill(t.word, { name: item.author || t.someone })) + '</label>'
+      + '<textarea' + attributes({ id: 'review-word', rows: 2, 'data-action': 'setWord', placeholder: t.wordExample, disabled: state.review.busy })
+      + '>\n' + esc(state.review.word) + '</textarea></div>'
+      + '<div class="barre">' + button('refuse', esc(t.refuse), { class: 'btn', disabled: state.review.busy })
+      + button('accept', esc(t.accept), {
+        class: 'btn plein', disabled: state.review.busy || situation === 'taken' || situation === 'gone',
+      }) + '</div>' + (state.review.busy ? '<p class="aide centre" role="status">' + esc(t.busy) + '</p>' : '');
+  }
+
+  function requestScreen(state) {
+    var item = review.shownItem(state);
+    return header('') + '<div class="corps">' + title(texts.review.title)
+      + (item ? requestContent(state, item) : '<p>' + esc(texts.review.gone) + '</p>') + '</div>'
+      + footer(state, button('closeRequest', esc(texts.review.back), { class: 'btn large' }));
+  }
+
+  // --------------------------------------------------------------- historique
+
+  function versionItem(state, entry, index) {
+    var t = texts.history;
+    function lines(list, template, name) {
+      return list.map(function (one) {
+        return '<li>' + fill(esc(template), { text: name === 'nom' ? esc(one.nom) : richText(one.question) }) + '</li>';
+      }).join('');
+    }
+    var found = entry.difference;
+    var html = found ? lines(found.added, t.added) + lines(found.changed, t.changed) + lines(found.removed, t.removed)
+      + lines(found.themes, t.theme, 'nom') + lines(found.lostThemes, t.lostTheme, 'nom') : '';
+    var date = new Date(entry.date).toLocaleString('fr-FR', { dateStyle: 'long', timeStyle: 'short' });
+    return '<li class="fiche"><h2>' + esc(date) + '</h2>' + (html ? '<ul class="versions">' + html + '</ul>' : '<p class="aide">' + esc(t.nothing) + '</p>')
+      + (index === 0 ? '<p class="ligne">' + chip('ok', t.current) + '</p>'
+        : button('askRestore', esc(t.restore), {
+          class: 'btn petit', 'data-version': entry.version, 'data-date': date, disabled: state.review.busy,
+        })) + '</li>';
+  }
+
+  function historyScreen(state) {
+    var t = texts.history;
+    var status = state.history.status;
+    var content = status === 'failed' ? failedNotice(t.failed, 'openHistory')
+      : status !== 'ready' ? '<p class="aide" role="status">' + esc(t.loading) + '</p>'
+        : '<ul class="liste">' + state.history.versions.map(function (entry, index) { return versionItem(state, entry, index); }).join('') + '</ul>'
+          + (state.history.more ? button('moreHistory', esc(t.more), { class: 'btn large' }) : '');
+    return header('') + '<div class="corps">' + title(t.title) + '<p class="aide">' + esc(t.help) + '</p>'
+      + (state.review.busy ? '<p class="annonce" role="status">' + esc(texts.review.busy) + '</p>' : '') + content + '</div>'
+      + footer(state, button('openSettings', esc(texts.settings.title), { class: 'btn' })
+        + button('goHome', esc(texts.settings.back), { class: 'btn' }));
+  }
+
   // -------------------------------------------------------------- paramètres
+
+  function adminSettings() {
+    var t = texts.history;
+    return '<section class="bloc"><h2>' + esc(t.title) + '</h2><p class="aide">' + esc(t.help) + '</p><div class="gestes">'
+      + button('openHistory', esc(t.open), { class: 'btn petit' }) + button('downloadBase', esc(t.download), { class: 'btn petit' })
+      + '</div></section>';
+  }
+
 
   function accessSettings(state) {
     var t = texts.access;
@@ -3492,7 +3873,7 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
         return choice('setAppearance', esc(t.choices[value]), state.appearance === value, { 'data-value': value });
       }).join('') + '</div>'
       + (state.appearance === 'device' ? '<p class="aide">' + esc(t.deviceHelp) + '</p>' : '')
-      + '</section>' + (state.access.level ? accessSettings(state) : '') + '</div>'
+      + '</section>' + (review.isAdmin(state) ? adminSettings() : '') + (state.access.level ? accessSettings(state) : '') + '</div>'
       + footer(state, button('goHome', esc(t.back), { class: 'btn large' }));
   }
 
@@ -3501,6 +3882,9 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
   function confirmWording(confirm) {
     var t = texts.confirm;
     if (confirm.type === 'delete') return { title: t.removeTitle, text: t.removeText, action: t.remove };
+    if (confirm.type === 'restore') {
+      return { title: t.restoreTitle, text: fill(t.restoreText, { date: confirm.date }), action: t.restore };
+    }
     if (confirm.value === null) return { title: t.noDealerTitle, text: t.dealerText, action: t.noDealer };
     return { title: t.dealerTitle, text: t.dealerText, action: t.dealer };
   }
@@ -3523,6 +3907,9 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
     if (state.screen === 'send') return sendScreen(state);
     if (state.screen === 'card') return cardScreen(state);
     if (state.screen === 'removal') return removalScreen(state);
+    if (state.screen === 'request') return requestScreen(state);
+    if (state.screen === 'history') return historyScreen(state);
+    if (state.tab === 'review' && review.canReview(state)) return reviewScreen(state);
     if (state.tab === 'library') return libraryScreen(state);
     return store.isFirstVisit(state) ? welcome(state) : myCards(state);
   }
@@ -3556,6 +3943,7 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
   var access = window.AtelierAccess;
   var library = window.AtelierLibrary;
   var proposals = window.AtelierProposals;
+  var review = window.AtelierReview;
   var deviceIsDark = window.matchMedia('(prefers-color-scheme: dark)');
 
   var app = document.getElementById('app');
@@ -3569,6 +3957,13 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
   var session = null;
   // Un seul échange à la fois avec les propositions en ligne.
   var busy = false;
+  // Réponses parties sans nouvelles : un renvoi garde le même identifiant. Clé : le texte de la réponse.
+  var answers = new Map();
+  // Copies en ligne déjà lues pour l'historique, par version.
+  var contents = new Map();
+  var HISTORY_STEP = 10;
+  var POLL_DELAY = 5000;
+  var POLL_TRIES = 36;
 
   function load() {
     var saved = null;
@@ -3634,7 +4029,7 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
   function screenKey(value) {
     if (value.screen === 'edit') return 'edit-' + value.editing.id + '-' + value.editing.step;
     if (value.access.status !== 'open' && value.screen !== 'settings') return 'access';
-    if (value.screen === 'home' && value.tab === 'library') return 'library';
+    if (value.screen === 'home' && value.tab !== 'mine') return value.tab;
     if (value.screen === 'home') return store.isFirstVisit(value) ? 'welcome' : 'home';
     return value.screen;
   }
@@ -3751,6 +4146,7 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
       dispatch({ type: 'accessOpened', level: opened.level });
       loadLibrary();
       refreshAnswers();
+      loadReview();
     });
   }
 
@@ -3794,6 +4190,8 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
     return texts.proposals[error.kind] || texts.proposals.failed;
   }
 
+  function wait() { return new Promise(function (resolve) { window.setTimeout(resolve, POLL_DELAY); }); }
+
   function sendOne(proposal) {
     var text = proposals.message(state, proposal);
     return access.sign(session.key, text).then(function (signature) {
@@ -3817,10 +4215,28 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
         return sendOne(proposal);
       }).then(function () { sent += 1; });
     }, Promise.resolve()).then(function () {
-      finishSending(sent === 1 ? texts.proposals.sentOne : texts.proposals.sentMany.replace('{n}', sent), true);
+      finishSending(sent === 1 ? sentWords().sentOne : sentWords().sentMany.replace('{n}', sent), true);
+      if (review.isAdmin(state)) followDirect(waiting.map(function (proposal) { return proposal.id; }));
     }, function (error) {
       finishSending(problem(error) + ' ' + texts.proposals.left, false);
     });
+  }
+
+  function sentWords() { return review.isAdmin(state) ? texts.admin : texts.proposals; }
+
+  // Modifications de l'administrateur : attend que GitHub les ait appliquées, puis relit Bridgitte.
+  function followDirect(ids, tries) {
+    var count = tries || 0;
+    var mine = state.proposals.filter(function (proposal) { return ids.indexOf(proposal.id) >= 0; });
+    var waiting = mine.some(function (proposal) { return proposal.status === 'pending'; });
+    if (waiting && count < POLL_TRIES) {
+      wait().then(refreshAnswers).then(function () { followDirect(ids, count + 1); });
+      return;
+    }
+    if (waiting) return;
+    followPublication(POLL_TRIES);
+    var refused = mine.some(function (proposal) { return proposal.status === 'refused'; });
+    dispatch({ type: refused ? 'notifyProblem' : 'notifySuccess', message: refused ? texts.admin.refused : texts.admin.done });
   }
 
   function finishSending(message, success) {
@@ -3832,12 +4248,12 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
 
   // Demande la réponse des propositions en attente. Sans connexion, on garde ce qu'on sait.
   function refreshAnswers() {
-    if (busy || !session) return;
+    if (busy || !session) return Promise.resolve();
     var waiting = state.proposals.filter(function (proposal) { return proposal.status === 'pending'; });
-    if (waiting.length === 0) return;
+    if (waiting.length === 0) return Promise.resolve();
     busy = true;
     var source = remote();
-    waiting.reduce(function (previous, proposal) {
+    return waiting.reduce(function (previous, proposal) {
       return previous.then(function () { return source.read(proposal.number); }).then(function (answer) {
         var next = proposals.applyAnswer(state, proposal.id, answer);
         if (next !== state) commit(next);
@@ -3862,6 +4278,119 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
 
   function shownCard(id) {
     return state.library.cards.find(function (card) { return card.id === id; });
+  }
+
+  // -------------------------------------------------- relire, historique
+
+  // Dernière version de Bridgitte, sans attendre le cache du site. Sans connexion, on garde ce qu'on a.
+  function refreshLibrary() {
+    if (!session) return Promise.resolve();
+    return remote().content().then(function (text) {
+      if (text !== read(LIBRARY_KEY) && useLibrary(text)) write(LIBRARY_KEY, text);
+    }).catch(function () { /* la copie du site suffit */ });
+  }
+
+  // Un changement accepté met encore un moment à être publié : relit Bridgitte jusqu'à ce qu'elle change.
+  function followPublication(tries) {
+    var before = read(LIBRARY_KEY);
+    wait().then(refreshLibrary).then(function () {
+      if (read(LIBRARY_KEY) === before) {
+        if (tries > 1) followPublication(tries - 1);
+      } else if (state.screen === 'history') loadHistory(state.history.versions.length);
+    });
+  }
+
+  function setReview(changes) {
+    var message = { message: state.message, success: state.success };
+    commit(Object.assign(review.changeReview(state, changes), message));
+  }
+
+  function loadReview() {
+    if (!session || !review.canReview(state)) return Promise.resolve();
+    if (state.review.status !== 'ready') setReview({ status: 'loading' });
+    return Promise.all([remote().list(), refreshLibrary()]).then(function (results) {
+      setReview({ status: 'ready', items: review.toItems(results[0], state.access.level) });
+    }, function () { setReview({ status: 'failed' }); });
+  }
+
+  // Envoie une réponse signée et attend son résultat : { status, reply }.
+  function ask(content, title) {
+    var key = JSON.stringify(content);
+    if (!answers.has(key)) answers.set(key, newId());
+    var id = answers.get(key);
+    var text = JSON.stringify(Object.assign({ id: id }, content));
+    var source = remote();
+    function follow(number, tries) {
+      return source.read(number).then(function (result) {
+        if (result.status !== 'pending') {
+          answers.delete(key);
+          return result;
+        }
+        if (tries >= POLL_TRIES) return result;
+        return wait().then(function () { return follow(number, tries + 1); });
+      });
+    }
+    return access.sign(session.key, text).then(function (signature) {
+      return source.send({ id: id, date: content.date, number: null }, title, access.seal(text, session.level, signature));
+    }).then(function (result) { return result.answer || follow(result.number, 0); });
+  }
+
+  // `done` : message si la réponse est appliquée.
+  function askAndTell(content, title, done) {
+    if (state.review.busy || !session) return;
+    setReview({ busy: true });
+    ask(content, title).then(function (result) {
+      setReview({ busy: false });
+      if (result.status === 'accepted' && content.type !== 'refus') followPublication(POLL_TRIES);
+      if (result.status === 'accepted') return { type: 'notifySuccess', message: done };
+      return { type: 'notifyProblem', message: result.status === 'pending' ? texts.review.slow : result.reply || texts.proposals.failed };
+    }, function (error) {
+      setReview({ busy: false });
+      return { type: 'notifyProblem', message: problem(error) };
+    }).then(function (notice) {
+      return loadReview().then(function () {
+        if (state.screen === 'request' && notice.type === 'notifySuccess') dispatch({ type: 'setTab', tab: 'review' });
+        dispatch(notice);
+      });
+    });
+  }
+
+  function respond(accepted) {
+    var item = review.shownItem(state);
+    if (!item) return;
+    askAndTell(review.answer(state, item, accepted, today()), accepted ? 'Accord' : 'Refus',
+      accepted ? texts.review.accepted : texts.review.refused);
+  }
+
+  function contentOf(commitId) {
+    if (contents.has(commitId)) return Promise.resolve(contents.get(commitId));
+    return remote().content(commitId).then(function (text) {
+      contents.set(commitId, library.parse(text));
+      return contents.get(commitId);
+    });
+  }
+
+  function loadHistory(count) {
+    var shown = Math.max(count || 0, HISTORY_STEP);
+    var versions;
+    remote().commits().then(function (commits) {
+      versions = review.toVersions(commits);
+      return Promise.all(versions.slice(0, shown + 1).map(function (entry) { return contentOf(entry.commit); }));
+    }).then(function (found) {
+      dispatchQuietly({ type: 'historyChanged', changes: {
+        status: 'ready', more: versions.length > shown,
+        versions: versions.slice(0, shown).map(function (entry, index) {
+          var both = found[index] && found[index + 1];
+          return { version: entry.version, date: entry.date, difference: both ? review.difference(found[index + 1], found[index]) : null };
+        }),
+      } });
+    }).catch(function () { dispatchQuietly({ type: 'historyChanged', changes: { status: 'failed' } }); });
+  }
+
+  // Une réponse reçue plus tard ne doit pas effacer le message affiché.
+  function dispatchQuietly(action) {
+    var message = { message: state.message, success: state.success };
+    commit(Object.assign({}, store.update(state, action), message));
   }
 
   // ----------------------------------------------------------------- envoi
@@ -3889,8 +4418,7 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
     }
   }
 
-  function download() {
-    var file = exchange.buildFile(state, state.send.date);
+  function saveFile(file) {
     var url = URL.createObjectURL(new Blob([file.content], { type: 'text/plain;charset=utf-8' }));
     var link = document.createElement('a');
     link.href = url;
@@ -3900,7 +4428,20 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
     link.remove();
     // Laisse au navigateur le temps de lire le fichier.
     window.setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
+  }
+
+  function download() {
+    var file = exchange.buildFile(state, state.send.date);
+    saveFile(file);
     dispatch({ type: 'notifySuccess', message: texts.send.downloaded.replace('{name}', file.name) });
+  }
+
+  function downloadBase() {
+    var name = 'fiches-de-bridgitte-' + today() + '.json';
+    refreshLibrary().then(function () {
+      saveFile({ name: name, content: read(LIBRARY_KEY) || '' });
+      dispatch({ type: 'notifySuccess', message: texts.history.downloaded.replace('{name}', name) });
+    });
   }
 
   function share() {
@@ -3968,6 +4509,30 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
     setTab: function (data) {
       dispatch({ type: 'setTab', tab: data.tab });
       if (data.tab === 'mine') refreshAnswers();
+      if (data.tab === 'review') loadReview();
+    },
+    loadReview: loadReview,
+    showRequest: function (data) {
+      commit(Object.assign(review.changeReview(state, { shown: Number(data.number), word: '' }), { screen: 'request' }));
+    },
+    closeRequest: function () { dispatch({ type: 'setTab', tab: 'review' }); },
+    accept: function () { respond(true); },
+    refuse: function () { respond(false); },
+    openHistory: function () {
+      dispatch({ type: 'openHistory' });
+      loadHistory(state.history.versions.length);
+    },
+    moreHistory: function () { loadHistory(state.history.versions.length + HISTORY_STEP); },
+    askRestore: function (data) { dispatch({ type: 'askRestore', version: data.version, date: data.date }); },
+    downloadBase: downloadBase,
+    confirm: function () {
+      var asked = state.confirm;
+      if (asked.type !== 'restore') {
+        dispatch({ type: 'confirm' });
+        return;
+      }
+      dispatch({ type: 'cancel' });
+      askAndTell(review.restoration(state, asked.version, today()), 'Retour', texts.history.restored);
     },
     propose: sendAll,
     withdraw: function (data) { withdraw(data.id); },
@@ -4007,7 +4572,7 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
     share: share,
     download: download,
   };
-  ['goHome', 'openSettings', 'previous', 'finish', 'confirm', 'cancel', 'undoBid', 'undoPlay', 'seatsChecked']
+  ['goHome', 'openSettings', 'previous', 'finish', 'cancel', 'undoBid', 'undoPlay', 'seatsChecked']
     .forEach(function (type) {
       clicks[type] = function () { dispatch({ type: type }); };
     });
@@ -4034,6 +4599,10 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
     if (action === 'filterLibrary') {
       state = store.update(state, { type: action, field: target.dataset.field, value: target.value });
       app.querySelector('[data-results]').innerHTML = views.libraryResults(state);
+      return;
+    }
+    if (action === 'setWord') {
+      state = review.changeReview(state, { word: target.value });
       return;
     }
     if (action === 'setReason') {

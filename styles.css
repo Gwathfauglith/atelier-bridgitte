@@ -440,3 +440,11 @@ summary { min-height: 44px; padding: 10px 0; cursor: pointer; color: var(--viole
   * { scroll-behavior: auto !important; transition: none !important; animation: none !important; }
   .carte[aria-pressed="true"] { transform: none; }
 }
+
+/* Relire et historique */
+.comparaison h3 { margin: 0 0 8px; font-size: 17px; }
+.comparaison .repere { font-size: 14px; font-weight: 600; }
+.avant, .apres { padding: 8px 12px; border-left: 4px solid var(--trait); }
+.apres { margin-top: 8px; border-left-color: var(--violet); }
+.versions { margin: 0 0 10px; padding-left: 18px; }
+.versions li { list-style: disc; }
