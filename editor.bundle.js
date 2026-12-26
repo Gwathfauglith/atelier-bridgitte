@@ -633,6 +633,7 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
       unchangedMany: '{n} fiches n’ont rien de changé : elles restent ici.',
       send: 'Proposer',
       sending: 'Envoi {n} sur {total}…',
+      sendingOne: 'Envoi…',
       nothingTitle: 'Rien à proposer pour le moment',
       allSent: 'Tout est déjà parti.',
       file: 'Enregistrer dans un fichier, en secours',
@@ -699,6 +700,7 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
       confirm: 'Confirmer ({n})',
       confirmHelp: 'Rien n’est envoyé avant « Confirmer ».',
       sending: 'Envoi {n} sur {total}…',
+      sendingOne: 'Envoi…',
       doneOne: '1 réponse appliquée.',
       doneMany: '{n} réponses appliquées.',
       returnedOne: '1 fiche à relire.',
@@ -1020,7 +1022,7 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
 
   function contractIn(match) {
     var suit = match[2] ? match[2].toUpperCase() : null;
-    return { level: match[1], suit: suit, bid: match[1] + (suit ? rules.SUIT_SYMBOLS[suit] : '\u00a0SA') };
+    return { level: match[1], suit: suit, bid: match[1] + '\u00a0' + (suit ? rules.SUIT_SYMBOLS[suit] : 'SA') };
   }
 
   return {
@@ -1535,6 +1537,7 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
       number: typeof raw.number === 'number' ? raw.number : null,
       reason: String(raw.reason || ''), reply: String(raw.reply || ''),
     };
+    if (typeof raw.lot === 'string') proposal.lot = raw.lot;
     ['fiche', 'origine', 'sent'].forEach(function (field) {
       var card = raw[field] === undefined ? null : toCard(raw[field]);
       if (card) proposal[field] = rules.normalizeFlashcard(card);
@@ -2400,6 +2403,11 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
     return proposal.status === 'toSend' || proposal.status === 'pending';
   }
 
+  // Partie avec d'autres : elle ne se modifie ni ne se retire seule avant la réponse.
+  function isLocked(proposal) {
+    return Boolean(proposal && proposal.lot && proposal.status === 'pending');
+  }
+
   function ofCard(state, id) {
     return state.proposals.find(function (proposal) {
       return proposal.cardId === id && proposal.kind !== 'suppression';
@@ -2433,7 +2441,8 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
   // Ce qui peut partir, et les changements qui ne changent rien.
   function sendable(state) {
     var ready = state.cards.filter(function (card) {
-      return store.cardStatus(card).complete && ['new', 'toSend', 'modified'].indexOf(cardStep(state, card)) >= 0;
+      return store.cardStatus(card).complete && ['new', 'toSend', 'modified'].indexOf(cardStep(state, card)) >= 0
+        && !isLocked(ofCard(state, card.id));
     });
     return {
       cards: ready.filter(function (card) { return !isUnchanged(state, card); }),
@@ -2509,7 +2518,31 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
 
   function markSent(state, id, number) {
     var proposal = state.proposals.find(function (other) { return other.id === id; });
-    return proposal ? update(state, id, { status: 'pending', number: number, sent: proposal.fiche }) : state;
+    return proposal ? update(state, id, {
+      status: 'pending', number: number, sent: proposal.lot ? proposal.sent : proposal.fiche,
+    }) : state;
+  }
+
+  // Retient, avant l'envoi, dans quel lot chaque proposition part et avec quel contenu : si la réponse de GitHub se perd, on la retrouve.
+  function setLot(state, ids, lot) {
+    return change(state, {
+      proposals: state.proposals.map(function (proposal) {
+        return ids.indexOf(proposal.id) < 0 ? proposal : Object.assign({}, proposal, { lot: lot, sent: proposal.fiche });
+      }),
+    });
+  }
+
+  // Le lot n'est jamais arrivé : ses propositions repartent dans un autre.
+  function forgetLot(state, lot) {
+    return change(state, {
+      proposals: state.proposals.map(function (proposal) {
+        if (proposal.lot !== lot || proposal.status !== 'toSend') return proposal;
+        var next = Object.assign({}, proposal);
+        delete next.lot;
+        delete next.sent;
+        return next;
+      }),
+    });
   }
 
   // `answer` : { status, reply }, tel que lu par remote.js.
@@ -2623,11 +2656,58 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
 
   return {
     cardStep: cardStep, isUnchanged: isUnchanged, ofCard: ofCard, removalOf: removalOf, others: others, sendable: sendable,
-    prepare: prepare, toSend: toSend, markSent: markSent, applyAnswer: applyAnswer, remove: remove,
+    prepare: prepare, toSend: toSend, markSent: markSent, applyAnswer: applyAnswer, remove: remove, isLocked: isLocked, setLot: setLot, forgetLot: forgetLot,
     message: message, title: title,
     startChange: startChange, startRemoval: startRemoval, setReason: setReason, submitRemoval: submitRemoval,
     similar: similar,
   };
+});
+
+// Envoi groupé : plusieurs modifications ou réponses dans une seule demande GitHub (ticket 0029).
+// Un lot : { id, type: 'lot', auteur, date, demandes }. Chaque élément garde son identifiant et n'est appliqué qu'une fois.
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) {
+    module.exports = factory(require('./access.js'));
+  } else {
+    root.AtelierBatch = factory(root.AtelierAccess);
+  }
+})(typeof window !== 'undefined' ? window : this, function (access) {
+  // GitHub refuse un texte de plus de 65 536 caractères.
+  var MAX_LENGTH = 60000;
+
+  function contentOf(author, date, items) {
+    return { type: 'lot', auteur: author.trim() || 'Sans prénom', date: date, demandes: items };
+  }
+
+  function sizeOf(items) {
+    return access.seal(JSON.stringify(items), 3, '').length + 400;
+  }
+
+  // Répartit les éléments en aussi peu de lots que possible, sans changer leur ordre.
+  function split(items, limit) {
+    var lots = [];
+    items.forEach(function (item) {
+      var last = lots[lots.length - 1];
+      if (last && sizeOf(last.concat([item])) <= (limit || MAX_LENGTH)) last.push(item);
+      else lots.push([item]);
+    });
+    return lots;
+  }
+
+  // Résultat d'un élément, d'après la réponse à la demande qui le contenait : { status, reply }.
+  function resultFor(answer, id) {
+    if (answer.status !== 'partial') return answer;
+    var reasons;
+    try {
+      reasons = JSON.parse(answer.reply) || {};
+    } catch (error) {
+      return { status: 'refused', reply: '' };
+    }
+    return Object.prototype.hasOwnProperty.call(reasons, id) ? { status: 'refused', reply: String(reasons[id]) }
+      : { status: 'accepted', reply: '' };
+  }
+
+  return { contentOf: contentOf, split: split, resultFor: resultFor };
 });
 
 // Demandes déposées sur GitHub (une « issue » par proposition). `fetch` est fourni : aucun accès direct au navigateur.
@@ -2643,7 +2723,7 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
   var CONTENT = 'https://api.github.com/repos/Gwathfauglith/bridgitte-contenu';
   var PAGE_SIZE = 100;
   var MAX_PAGES = 20;
-  var LABELS = { acceptee: 'accepted', refusee: 'refused', 'non-valable': 'invalid', doublon: 'invalid', appliquee: 'accepted', renvoyee: 'refused' };
+  var LABELS = { acceptee: 'accepted', refusee: 'refused', 'non-valable': 'invalid', doublon: 'invalid', appliquee: 'accepted', renvoyee: 'refused', partielle: 'partial' };
 
   function failure(kind) {
     return Object.assign(new Error(kind), { kind: kind });
@@ -2674,7 +2754,7 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
 
     function answerOf(issue) {
       var status = statusOf(issue);
-      if ((status !== 'accepted' && status !== 'refused') || !issue.comments) return Promise.resolve({ status: status, reply: '' });
+      if (['accepted', 'refused', 'partial'].indexOf(status) < 0 || !issue.comments) return Promise.resolve({ status: status, reply: '' });
       return request('GET', '/issues/' + issue.number + '/comments?per_page=100').then(function (comments) {
         return { status: status, reply: comments.length > 0 ? String(comments[comments.length - 1].body) : '' };
       });
@@ -2747,7 +2827,10 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
 
     function commits() { return call('GET', CONTENT + '/commits?per_page=' + PAGE_SIZE); }
 
-    return { read: read, send: send, withdraw: withdraw, list: list, content: content, commits: commits };
+    // Demande déjà créée, retrouvée par son identifiant, ou null.
+    function locateByMark(mark) { return find(mark, 1); }
+
+    return { read: read, send: send, find: locateByMark, withdraw: withdraw, list: list, content: content, commits: commits };
   }
 
   return { connect: connect, statusOf: statusOf };
@@ -3143,7 +3226,7 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
   }
 
   function withdrawButton(proposal) {
-    return proposal && (proposal.status === 'pending' || proposal.status === 'toSend')
+    return proposal && !proposals.isLocked(proposal) && (proposal.status === 'pending' || proposal.status === 'toSend')
       ? button('withdraw', esc(texts.proposals.withdraw), { class: 'btn lien', 'data-id': proposal.id }) : '';
   }
 
@@ -3326,7 +3409,7 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
   function richText(text) {
     return auction.splitBids(text).map(function (part) {
       if (typeof part === 'string') return esc(part);
-      return '<span class="enchere-texte">' + (part.suit ? part.level + symbol(part.suit) : esc(part.bid))
+      return '<span class="enchere-texte">' + (part.suit ? part.level + '\u00a0' + symbol(part.suit) : esc(part.bid))
         + '</span>';
     }).join('');
   }
@@ -3544,7 +3627,7 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
     if (bid === 'X') return esc(texts.deal.double);
     if (bid === 'XX') return esc(texts.deal.redouble);
     var suit = bid.slice(1);
-    return esc(bid[0]) + ' ' + (rules.SUIT_SYMBOLS[suit] ? symbol(suit) : esc(suit));
+    return esc(bid[0]) + '\u00a0' + (rules.SUIT_SYMBOLS[suit] ? symbol(suit) : esc(suit));
   }
 
   function auctionTable(deal) {
@@ -3842,6 +3925,8 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
     return count === 1 ? one : fill(many, { n: count });
   }
 
+  function sendingText(words, step) { return step.total === 1 ? words.sendingOne : fill(words.sending, step); }
+
   function readyToPropose(state, ready) {
     var t = texts.proposals;
     var words = review.isAdmin(state) ? texts.admin : t;
@@ -3853,7 +3938,7 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
       + (left > 0 ? '<br>' + esc(plural(left, texts.send.leftOne, texts.send.leftMany)) : '')
       + (ready.unchanged.length > 0 ? '<br>' + esc(plural(ready.unchanged.length, t.unchangedOne, t.unchangedMany)) : '')
       + '</p><p class="aide">' + esc(words.help) + '</p>'
-      + button('propose', esc(state.sending ? fill(t.sending, state.sending) : words.send),
+      + button('propose', esc(state.sending ? sendingText(t, state.sending) : words.send),
         { class: 'btn plein large', disabled: Boolean(state.sending) });
   }
 
@@ -3912,7 +3997,7 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
   function reviewFooter(state) {
     var t = texts.review;
     var count = state.decisions.length;
-    var progress = state.review.sending ? fill(t.sending, state.review.sending) : t.busy;
+    var progress = state.review.sending ? sendingText(t, state.review.sending) : t.busy;
     if (state.review.busy) return footer(state, '<p class="aide centre" role="status">' + esc(progress) + '</p>');
     if (state.review.status !== 'ready' || count === 0) return state.message ? footer(state, '') : '';
     return footer(state, button('confirmAnswers', esc(fill(t.confirm, { n: count })), { class: 'btn plein', 'aria-describedby': 'confirmer-aide' }));
@@ -4117,6 +4202,7 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
   var library = window.AtelierLibrary;
   var proposals = window.AtelierProposals;
   var review = window.AtelierReview;
+  var batch = window.AtelierBatch;
   var deviceIsDark = window.matchMedia('(prefers-color-scheme: dark)');
 
   var app = document.getElementById('app');
@@ -4375,23 +4461,61 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
     });
   }
 
-  // Envoie une par une ce qui attend. S'arrête au premier problème : le reste attend sur l'appareil.
+  function step(n, total) { dispatch({ type: 'sendingStep', step: { n: n, total: total } }); }
+
+  // Fait `send` pour chaque élément, l'un après l'autre. S'arrête au premier problème : le reste attend sur l'appareil.
+  function oneByOne(list, send) {
+    return list.reduce(function (previous, item, index) {
+      return previous.then(function () { return send(item, index); });
+    }, Promise.resolve());
+  }
+
   function sendAll() {
     if (busy || !session) return;
     busy = true;
     commit(proposals.prepare(state, { newId: newId, date: today() }));
     var waiting = proposals.toSend(state);
-    var sent = 0;
-    waiting.reduce(function (previous, proposal) {
-      return previous.then(function () {
-        dispatch({ type: 'sendingStep', step: { n: sent + 1, total: waiting.length } });
-        return sendOne(proposal);
-      }).then(function () { sent += 1; });
-    }, Promise.resolve()).then(function () {
-      finishSending(sent === 1 ? sentWords().sentOne : sentWords().sentMany.replace('{n}', sent), true);
+    (review.isAdmin(state) ? sendTogether() : oneByOne(waiting, function (proposal, index) {
+      step(index + 1, waiting.length);
+      return sendOne(proposal);
+    })).then(function () {
+      finishSending(plural(waiting.length, sentWords().sentOne, sentWords().sentMany), true);
       if (review.isAdmin(state)) followDirect(waiting.map(function (proposal) { return proposal.id; }));
     }, function (error) {
       finishSending(problem(error) + ' ' + texts.proposals.left, false);
+    });
+  }
+
+  // Un lot dont la réponse s'est perdue : le retrouve, ou l'oublie s'il n'est jamais arrivé.
+  function recoverLot(lot) {
+    var mine = proposals.toSend(state).filter(function (proposal) { return proposal.lot === lot; });
+    return remote().find({ id: lot, date: mine[0].date }).then(function (issue) {
+      if (!issue) return commit(proposals.forgetLot(state, lot));
+      mine.forEach(function (proposal) { commit(proposals.markSent(state, proposal.id, issue.number)); });
+    });
+  }
+
+  // Modifications de l'administrateur : toutes dans une seule demande.
+  function sendTogether() {
+    var lots = Array.from(new Set(proposals.toSend(state).map(function (proposal) { return proposal.lot; }).filter(Boolean)));
+    step(1, 1);
+    return oneByOne(lots, recoverLot).then(function () {
+      // Une proposition déjà en ligne se met à jour seule.
+      return oneByOne(proposals.toSend(state).filter(function (proposal) { return proposal.number; }), sendOne);
+    }).then(function () {
+      var fresh = proposals.toSend(state);
+      var parts = batch.split(fresh.map(function (proposal) { return JSON.parse(proposals.message(state, proposal)); }));
+      return oneByOne(parts, function (items, index) {
+        var id = newId();
+        var ids = items.map(function (item) { return item.id; });
+        var first = fresh.find(function (proposal) { return proposal.id === ids[0]; });
+        step(index + 1, parts.length);
+        commit(proposals.setLot(state, ids, id));
+        return submit(id, batch.contentOf(state.author, today(), items), items.length === 1 ? proposals.title(first) : items.length + ' modifications')
+          .then(function (result) {
+            ids.forEach(function (one) { commit(proposals.markSent(state, one, result.number)); });
+          });
+      });
     });
   }
 
@@ -4426,19 +4550,24 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
     if (waiting.length === 0) return Promise.resolve();
     busy = true;
     var source = remote();
-    return waiting.reduce(function (previous, proposal) {
-      return previous.then(function () { return source.read(proposal.number); }).then(function (answer) {
-        var next = proposals.applyAnswer(state, proposal.id, answer);
+    // Une seule lecture pour les propositions parties ensemble.
+    var answers = new Map();
+    return oneByOne(waiting, function (proposal) {
+      if (!answers.has(proposal.number)) answers.set(proposal.number, source.read(proposal.number));
+      return answers.get(proposal.number).then(function (answer) {
+        var next = proposals.applyAnswer(state, proposal.id, batch.resultFor(answer, proposal.id));
         if (next !== state) commit(next);
       });
-    }, Promise.resolve()).catch(function () { /* à la prochaine ouverture */ }).then(function () { busy = false; });
+    }).catch(function () { /* à la prochaine ouverture */ }).then(function () { busy = false; });
   }
 
   function withdraw(id) {
     var proposal = state.proposals.find(function (other) { return other.id === id; });
     if (busy || !session || !proposal) return;
     busy = true;
-    remote().withdraw(proposal).then(function (result) {
+    (proposal.lot ? recoverLot(proposal.lot).then(function () {
+      return state.proposals.some(function (other) { return other.id === id && other.status === 'pending'; }) ? { answer: { status: 'pending' } } : {};
+    }) : remote().withdraw(proposal)).then(function (result) {
       busy = false;
       commit(result.answer ? proposals.applyAnswer(state, id, result.answer) : proposals.remove(state, id));
       if (result.answer) dispatch({ type: 'notifyProblem', message: texts.proposals.answered });
@@ -4489,19 +4618,23 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
     }, function () { setReview({ status: 'failed' }); });
   }
 
-  // Envoie une demande signée. Donne une fonction qui attend son résultat : { status, reply }.
-  function post(id, content, title) {
+  // Signe et envoie une demande : { number }, ou { answer } si elle a déjà reçu une réponse.
+  function submit(id, content, title) {
     var text = JSON.stringify(Object.assign({ id: id }, content));
-    var source = remote();
+    return access.sign(session.key, text).then(function (signature) {
+      return remote().send({ id: id, date: content.date, number: null }, title, access.seal(text, session.level, signature));
+    });
+  }
+
+  // Envoie une demande. Donne une fonction qui attend son résultat : { status, reply }.
+  function post(id, content, title) {
     function follow(number, tries) {
-      return source.read(number).then(function (result) {
+      return remote().read(number).then(function (result) {
         if (result.status !== 'pending' || tries >= POLL_TRIES) return result;
         return wait().then(function () { return follow(number, tries + 1); });
       });
     }
-    return access.sign(session.key, text).then(function (signature) {
-      return source.send({ id: id, date: content.date, number: null }, title, access.seal(text, session.level, signature));
-    }).then(function (result) {
+    return submit(id, content, title).then(function (result) {
       return function () { return result.answer ? Promise.resolve(result.answer) : follow(result.number, 0); };
     });
   }
@@ -4545,24 +4678,31 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
     }).filter(function (entry) { return entry.item; });
     var results = [];
     setReview({ busy: true, returned: {} });
-    list.reduce(function (previous, entry, index) {
-      return previous.then(function () {
-        setReview({ sending: { n: index + 1, total: list.length } });
-        var content = review.answer(state, entry.item, entry.decision, today());
-        return post(entry.decision.id, content, entry.decision.accepted ? 'Accord' : 'Refus');
-      }).then(function (follow) { entry.follow = follow; });
-    }, Promise.resolve()).then(function () { return null; }, function (error) { return error; }).then(function (failure) {
+    // Chaque réponse garde son identifiant : renvoyée après une coupure, elle ne compte pas deux fois.
+    var lots = batch.split(list.map(function (entry) {
+      return Object.assign({ id: entry.decision.id }, review.answer(state, entry.item, entry.decision, today()));
+    })).map(function (items) {
+      return { items: items, entries: list.filter(function (entry) { return items.some(function (item) { return item.id === entry.decision.id; }); }) };
+    });
+    oneByOne(lots, function (lot, index) {
+      setReview({ sending: { n: index + 1, total: lots.length } });
+      var title = lot.items.length > 1 ? lot.items.length + ' réponses' : lot.items[0].type === 'accord' ? 'Accord' : 'Refus';
+      return post(newId(), batch.contentOf(state.author, today(), lot.items), title).then(function (follow) { lot.follow = follow; });
+    }).then(function () { return null; }, function (error) { return error; }).then(function (failure) {
       setReview({ sending: null });
       // Les résultats de ce qui est parti, même si la suite a échoué.
-      return list.filter(function (entry) { return entry.follow; }).reduce(function (previous, entry) {
-        return previous.then(entry.follow).then(function (result) {
-          results.push(result.status);
-          if (result.status === 'pending') return;
-          var applied = result.status === 'accepted';
-          quietly(review.finish(state, entry.item.number, applied ? null : result.reply || texts.proposals.failed));
-          if (applied && entry.decision.accepted) results.published = true;
+      return oneByOne(lots.filter(function (lot) { return lot.follow; }), function (lot) {
+        return lot.follow().then(function (answer) {
+          lot.entries.forEach(function (entry) {
+            var result = batch.resultFor(answer, entry.decision.id);
+            results.push(result.status);
+            if (result.status === 'pending') return;
+            var applied = result.status === 'accepted';
+            quietly(review.finish(state, entry.item.number, applied ? null : result.reply || texts.proposals.failed));
+            if (applied && entry.decision.accepted) results.published = true;
+          });
         });
-      }, Promise.resolve()).then(function () { return failure; }, function (error) { return error; });
+      }).then(function () { return failure; }, function (error) { return error; });
     }).then(function (failure) {
       function count(status) { return results.filter(function (other) { return other === status; }).length; }
       var applied = count('accepted');
