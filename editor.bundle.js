@@ -488,6 +488,7 @@
     MAX_HAND_SIZE: MAX_HAND_SIZE,
     MAX_WRONG_ANSWERS: MAX_WRONG_ANSWERS,
     SHOWN_WRONG_ANSWERS: SHOWN_WRONG_ANSWERS,
+    answerKey: answerKey,
     twinAnswerIndex: twinAnswerIndex,
     SEAT_NAMES: SEAT_NAMES,
     SUIT_SYMBOLS: SUIT_SYMBOLS,
@@ -646,6 +647,7 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
       denied: 'L’envoi est refusé pour le moment. Réessaie dans quelques minutes.',
       failed: 'L’envoi n’a pas marché.',
       similar: 'Une fiche de Bridgitte ressemble à la tienne :',
+      similarAnswer: 'Sa bonne réponse :',
     },
     admin: {
       send: 'Enregistrer dans Bridgitte',
@@ -2629,14 +2631,46 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
     });
   }
 
-  // --------------------------------------------------------- question proche
+  // ------------------------------------------------------------ fiche proche
 
   function longWords(text) {
     return new Set(library.plain(text).split(' ').filter(function (word) { return word.length > 3; }));
   }
 
-  // Fiche de Bridgitte dont la question ressemble le plus à celle-ci, ou undefined.
-  function similar(state, card) {
+  function sameAnswer(a, b) {
+    return a.reponse.trim() !== '' && rules.answerKey(a.reponse) === rules.answerKey(b.reponse);
+  }
+
+  // Ce qui distingue deux jeux : les cartes de chaque main (dans n'importe quel ordre) et les enchères. '' si ce n'est pas donné.
+  function dealParts(card) {
+    var deal = rules.normalizeFlashcard(card).jeu || {};
+    var hands = Object.keys(deal.mains || {}).sort().map(function (seat) {
+      return seat + Object.keys(deal.mains[seat]).sort().map(function (suit) {
+        return suit + String(deal.mains[seat][suit]).split('').sort().join('');
+      }).join('');
+    });
+    return [hands.join(' '), (deal.encheres || []).join(' ')];
+  }
+
+  // true ou false si les deux jeux se comparent, null s'il en manque un.
+  function sameDeal(a, b) {
+    var others = dealParts(b);
+    var known = dealParts(a).map(function (part, i) { return part && others[i] ? part === others[i] : null; })
+      .filter(function (same) { return same !== null; });
+    return known.length === 0 ? null : known.every(Boolean);
+  }
+
+  // Beaucoup de fiches posent la même question : il faut aussi le même jeu, ou la même réponse si un jeu manque.
+  // `done` : le jeu de cette fiche ne sera plus complété.
+  function isTwin(card, other, done) {
+    var same = sameDeal(card, other);
+    if (same !== null) return same;
+    if (!done && dealParts(other).some(Boolean)) return false;
+    return sameAnswer(card, other);
+  }
+
+  // Fiche de Bridgitte qui ressemble le plus à celle-ci, ou undefined.
+  function similar(state, card, done) {
     var words = longWords(card.question);
     if (words.size < 2) return undefined;
     var best;
@@ -2646,7 +2680,7 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
       var otherWords = longWords(other.question);
       var common = Array.from(words).filter(function (word) { return otherWords.has(word); }).length;
       var ratio = common / Math.max(words.size, otherWords.size);
-      if (ratio >= SIMILAR_RATIO && ratio > bestRatio) {
+      if (ratio >= SIMILAR_RATIO && ratio > bestRatio && isTwin(card, other, done)) {
         best = other;
         bestRatio = ratio;
       }
@@ -3474,10 +3508,11 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
       + '<p class="aide melange">' + esc(texts.question.shuffled) + '</p></div>';
   }
 
-  // Seule partie redessinée pendant la saisie de la question.
-  function similarNotice(state, card) {
-    var other = proposals.similar(state, card);
-    return other ? '<p class="alerte">' + esc(texts.proposals.similar) + '<br>' + richText(other.titre || other.question) + '</p>' : '';
+  // Seule partie redessinée pendant la saisie de la question et de la réponse.
+  function similarNotice(state, card, done) {
+    var other = proposals.similar(state, card, done);
+    return other ? '<p class="alerte">' + esc(texts.proposals.similar) + '<br>' + richText(other.titre || other.question)
+      + '<br>' + esc(texts.proposals.similarAnswer) + ' ' + richText(other.reponse) + '</p>' : '';
   }
 
   function titleField(state, card) {
@@ -3498,8 +3533,8 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
       + '<p class="aide">' + esc(t.bidHelp) + '</p>'
       + titleField(state, card)
       + textArea(state, card, 'question', esc(t.question), t.questionExample, 4)
-      + '<div data-similar role="status">' + similarNotice(state, card) + '</div>'
       + textArea(state, card, 'reponse', esc(t.answer), t.answerExample, 2)
+      + '<div data-similar role="status">' + similarNotice(state, card) + '</div>'
       + wrongAnswers(state, card)
       + textArea(state, card, 'explication', optionalLabel(t.why), t.whyExample, 4);
   }
@@ -3883,7 +3918,7 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
   }
 
   function previewStep(state, card) {
-    return title(texts.preview.title) + '<p class="aide">' + esc(texts.preview.help) + '</p>' + cardContent(card);
+    return title(texts.preview.title) + '<p class="aide">' + esc(texts.preview.help) + '</p>' + similarNotice(state, card, true) + cardContent(card);
   }
 
   var STEPS = [questionStep, classifyStep, dealStep, previewStep];
@@ -4972,7 +5007,7 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
     if (live) live.innerHTML = views.livePreview(target.value);
     var errorField = action === 'setWrong' ? 'mauvaisesReponses' : field || 'author';
     clearError(errorField);
-    if (field === 'question') {
+    if (field === 'question' || field === 'reponse') {
       app.querySelector('[data-similar]').innerHTML = views.similarNotice(state,
         state.cards.find(function (card) { return card.id === state.editing.id; }));
     }
