@@ -860,7 +860,7 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
       nameExample: 'Par exemple : débutants du mardi',
       nameHelp: 'Toi seul le vois.',
       code: 'Le code de la classe',
-      codeHelp: 'Le même pour tous tes élèves. Ils le taperont dans les réglages de Bridgitte : cette partie de l’application arrive bientôt.',
+      codeHelp: 'Le même pour tous tes élèves. Ils le tapent dans les réglages de Bridgitte, à « Ma classe ».',
       lost: 'Le nom et le code de cette classe ne peuvent plus être lus. Écris un nom et donne un nouveau code.',
       copy: 'Copier',
       changeCode: 'Changer le code',
