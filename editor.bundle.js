@@ -521,7 +521,7 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
 })(typeof window !== 'undefined' ? window : this, function () {
   return {
     appName: 'L’atelier de Bridgitte',
-    saved: 'Enregistré',
+    saved: 'Gardé ici',
     notSaved: 'Non enregistré',
     storageWarning: 'Attention : cet appareil ne permet pas de garder tes fiches. Elles seront perdues '
       + 'quand tu fermeras la page. Envoie-les avant de partir.',
@@ -611,7 +611,7 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
       change: 'Changement',
       steps: {
         toSend: 'Pas encore partie', pending: 'En attente', modified: 'Modifiée depuis', accepted: 'Acceptée',
-        refused: 'Refusée', unchanged: 'Rien de changé',
+        refused: 'Refusée', unchanged: 'Rien de changé', ready: 'À envoyer',
       },
       reply: 'Réponse : {text}',
       withdraw: 'Retirer la proposition',
@@ -3708,7 +3708,7 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
     var html = card.origine && !(proposal && proposal.check && proposals.isUnchanged(state, card)) ? chip('neutre', t.change) : '';
     if (!status.complete) return html;
     if (card.aRelire && ['new', 'modified'].indexOf(step) >= 0) html += chip('reste', texts.merge.chip);
-    if (step === 'new') return html + (proposals.isUnchanged(state, card) ? chip('neutre', t.steps.unchanged) : '');
+    if (step === 'new') return html + (proposals.isUnchanged(state, card) ? chip('neutre', t.steps.unchanged) : card.aRelire ? '' : chip('reste', t.steps.ready));
     return html + chip(STEP_KINDS[step] || 'neutre', stepName(proposal, step));
   }
 
@@ -3789,8 +3789,9 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
   // Le niveau (un à trois points) puis les thèmes, chacun dans son étiquette.
   function tags(state, card) {
     var level = texts.classify.levels[card.difficulte - 1];
-    var html = (level ? '<li class="niveau"><span aria-hidden="true">' + '●'.repeat(card.difficulte)
-      + '<span class="reste-points">' + '●'.repeat(texts.classify.levels.length - card.difficulte) + '</span></span> ' + esc(level) + '</li>' : '')
+    var html = (level ? '<li class="niveau"><span class="pastilles" aria-hidden="true">' + texts.classify.levels.map(function (name, index) {
+      return '<span' + (index < card.difficulte ? ' class="plein"' : '') + '></span>';
+    }).join('') + '</span>' + esc(level) + '</li>' : '')
       + themeNames(state, card).map(function (name) { return '<li>' + esc(name) + '</li>'; }).join('');
     return html && '<ul class="etiquettes" aria-label="' + esc(texts.classify.tags) + '">' + html + '</ul>';
   }
