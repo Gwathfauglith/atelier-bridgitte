@@ -314,6 +314,11 @@ details .btn.large { margin-top: 4px; }
   box-shadow: inset 0 0 0 2px var(--violet);
 }
 .onglets .choix { overflow-wrap: normal; font-size: 15px; }
+/* Cinq onglets : sur deux lignes au téléphone. */
+@media (max-width: 560px) {
+  .onglets.nombreux { flex-wrap: wrap; }
+  .onglets.nombreux .choix { flex: 1 0 30%; }
+}
 
 /* Cartes : 7 colonnes d'au moins 44 px à 360 px de large */
 .couleur {
@@ -404,6 +409,8 @@ ol.liste { list-style: none; }
 .liste .ligne.entre:first-child { margin-bottom: 8px; }
 .place-fiche input[type="text"] { min-height: 44px; padding: 6px; text-align: center; }
 .choix.etroit { min-height: 44px; }
+.bloc .aide + .gestes { margin-top: 10px; }
+.code.grand { font-size: 32px; letter-spacing: 1px; }
 .code { font: 600 20px/1.4 var(--police); overflow-wrap: anywhere; user-select: all; }
 
 /* Aperçu */
