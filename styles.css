@@ -22,7 +22,7 @@
   --inactif: #8a829a;
   --indice: #7b7389;
   --voile: rgb(33 28 43 / 55%);
-  --serif: Georgia, serif;
+  --police: "Segoe UI", system-ui, sans-serif;
 }
 
 /* Mêmes couleurs que l'app en sombre (lib/app/theme.dart). */
@@ -57,7 +57,7 @@ body {
   margin: 0;
   background: var(--page);
   color: var(--texte);
-  font: 17px/1.45 "Segoe UI", system-ui, sans-serif;
+  font: 17px/1.45 var(--police);
   overflow-wrap: anywhere;
 }
 
@@ -78,8 +78,8 @@ body {
 .corps { flex: 1; padding: 18px 10px 24px; }
 .centre { text-align: center; }
 
-h1 { font: 600 25px/1.2 var(--serif); margin: 0 0 6px; text-wrap: balance; }
-h2 { font: 600 19px/1.3 var(--serif); margin: 18px 0 8px; }
+h1 { font: 600 25px/1.2 var(--police); margin: 0 0 6px; text-wrap: balance; }
+h2 { font: 600 19px/1.3 var(--police); margin: 18px 0 8px; }
 h1:focus { outline: none; }
 small { font-weight: 400; font-size: 14px; color: var(--doux); }
 p { margin: 0 0 10px; }
@@ -95,7 +95,7 @@ ul, ol { list-style: none; margin: 0; padding: 0; }
   background: var(--entete);
   color: var(--sur-entete);
 }
-.tete strong { font: 600 19px var(--serif); }
+.tete strong { font: 600 19px var(--police); }
 .tete span {
   flex: none;
   max-width: 35%;
@@ -212,7 +212,7 @@ textarea { resize: vertical; }
   border: 1.5px solid var(--trait);
   border-radius: 18px;
   background: var(--carte);
-  font: 19px/1.4 var(--serif);
+  font: 19px/1.4 var(--police);
 }
 
 .fiche, .bloc {
@@ -230,7 +230,7 @@ textarea { resize: vertical; }
 .rappel ul { margin: 0 0 10px; padding-left: 20px; }
 .repond { background: var(--violet); color: var(--sur-violet); font-size: 14px; }
 .bloc .symbole { display: inline-block; min-width: 22px; }
-.enonce { font: 18px/1.35 var(--serif); }
+.enonce { font: 600 18px/1.35 var(--police); }
 .ligne { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 15px; }
 .etat { padding: 3px 10px; border-radius: 99px; font-weight: 600; }
 .ok { background: var(--vert-pale); color: var(--vert); }
@@ -362,8 +362,6 @@ summary { min-height: 44px; padding: 10px 0; cursor: pointer; color: var(--viole
 
 /* Enchères dans les textes */
 .enchere-texte {
-  /* Police de l'app, même dans un texte à empattements : le chiffre et « SA » ont la même hauteur. */
-  font-family: Roboto, "Segoe UI", system-ui, -apple-system, sans-serif;
   font-variant-numeric: lining-nums;
   padding: 0 5px;
   border: 1px solid var(--trait);
@@ -406,7 +404,7 @@ ol.liste { list-style: none; }
 .liste .ligne.entre:first-child { margin-bottom: 8px; }
 .place-fiche input[type="text"] { min-height: 44px; padding: 6px; text-align: center; }
 .choix.etroit { min-height: 44px; }
-.code { font: 600 20px/1.4 var(--serif); overflow-wrap: anywhere; user-select: all; }
+.code { font: 600 20px/1.4 var(--police); overflow-wrap: anywhere; user-select: all; }
 
 /* Aperçu */
 .dialogue { display: flex; align-items: flex-start; gap: 10px; }
@@ -421,7 +419,7 @@ ol.liste { list-style: none; }
   background: var(--carte);
 }
 .proposition p { margin: 0; }
-.proposition .fort { font: 600 19px var(--serif); }
+.proposition .fort { font: 600 19px var(--police); }
 .proposition p + p { margin-top: 6px; }
 .proposition .verdict { font-size: 14px; font-weight: 700; color: var(--rouge); }
 .proposition[data-answer="juste"] { border: 2px solid var(--vert); background: var(--vert-pale); }
