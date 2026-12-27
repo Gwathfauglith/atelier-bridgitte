@@ -790,7 +790,7 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
       tab: 'Decks',
       title: 'Mes decks',
       help: 'Un deck, c’est une liste de fiches dans l’ordre que tu veux.',
-      noCode: 'Pour créer tes decks, tape ton code enseignant dans les paramètres.',
+      noCode: 'Pour créer des decks, il faut un code enseignant. Si tu en as un, tape-le dans les paramètres ; sinon, demande-le à l’administrateur.',
       create: 'Nouveau deck',
       others: 'Decks des autres',
       noOther: 'Aucun pour le moment.',
@@ -847,6 +847,7 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
       tab: 'Classes',
       title: 'Mes classes',
       help: 'Donne à un groupe d’élèves les decks qu’il doit apprendre.',
+      noCode: 'Pour créer des classes, il faut un code enseignant. Si tu en as un, tape-le dans les paramètres ; sinon, demande-le à l’administrateur.',
       create: 'Nouvelle classe',
       unnamed: 'Classe sans nom',
       unreadable: 'Nom à réécrire',
@@ -900,8 +901,9 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
       codeHelp: 'Il te donne tes decks et tes classes. C’est l’administrateur qui le crée.',
       code: 'Ton code enseignant',
       enter: 'Valider',
+      toSettings: 'Ouvrir les paramètres',
       known: 'Ton code enseignant est enregistré sur cet appareil.',
-      welcome: 'C’est bon : tu as maintenant les onglets « Decks » et « Classes ».',
+      welcome: 'C’est bon : tu peux maintenant créer tes decks et tes classes.',
       forgetHelp: 'Si tu l’oublies ici, tes decks et tes classes enregistrés restent dans Bridgitte.',
       empty: 'Écris ton code enseignant.',
       wrong: 'Ce code n’est pas reconnu. S’il est tout neuf, attends une minute et réessaie.',
@@ -1829,9 +1831,10 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
       // De même pour les classes (voir classes.js).
       classes: [],
       // `me` : identifiant de l'enseignant qui a tapé son code ; `names` : prénoms, pour l'administrateur ;
+      // `waiting` : le code retenu par l'appareil est en cours de vérification ;
       // `issued` : { name, code } d'un code tout neuf ; `revealed` : { id, code } du code regardé. Rien de tout cela n'est sauvegardé.
       teaching: {
-        status: 'idle', teachers: [], online: [], classes: [], me: null, code: { checking: false, error: null }, shown: null, shownClass: null,
+        status: 'idle', teachers: [], online: [], classes: [], me: null, waiting: false, code: { checking: false, error: null }, shown: null, shownClass: null,
         names: {}, busy: false, issued: null, renaming: null, revealed: null,
       },
     };
@@ -4370,7 +4373,6 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
     function decksScreen(state) {
       var teacher = state.teaching.me !== null;
       var mine = decks.mine(state);
-      var others = decks.others(state);
       return h.header(state.author, h.settingsButton()) + '<div class="corps">' + h.tabs(state) + h.storageWarning(state) + h.title(t.title)
         + (teacher ? '<p class="aide">' + h.esc(t.help) + '</p>'
           + '<ul class="liste">' + mine.map(function (deck) {
@@ -4378,13 +4380,18 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
               + (deck.status === 'toSend' ? act('resendDecks', t.resend, deck, 'petit') : '')
               + act('copyDeck', t.copy, deck, 'lien') + (decks.isLocked(deck) ? '' : act('askDeckRemoval', t.remove, deck, 'lien')));
           }).join('') + '</ul>' + h.button('newDeck', h.esc(t.create), { class: 'btn plein large' })
-          : '<p class="aide">' + h.esc(t.noCode) + '</p>')
-        + '<h2>' + h.esc(t.others) + '</h2>'
+          : h.teacherNeeded(state, t.noCode))
+        + (teacher || review.isAdmin(state) ? othersList(state, teacher) : '') + h.message(state) + '</div>';
+    }
+
+    function othersList(state, teacher) {
+      var others = decks.others(state);
+      return '<h2>' + h.esc(t.others) + '</h2>'
         + (others.length === 0 ? '<p class="aide">' + h.esc(state.teaching.status === 'idle' ? texts.access.checking : t.noOther) + '</p>'
           : '<ul class="liste">' + others.map(function (deck) {
             return item(state, deck, act('openDeck', t.show, deck, 'petit') + (teacher ? act('copyDeck', t.copy, deck, 'petit') : '')
               + (review.isAdmin(state) ? act('askDeckRemoval', t.remove, deck, 'lien') : ''));
-          }).join('') + '</ul>') + h.message(state) + '</div>';
+          }).join('') + '</ul>');
     }
 
     function cardsOf(state, deck) {
@@ -4471,13 +4478,14 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
 
     function codeSettings(state) {
       var code = state.teaching.code;
+      var checking = code.checking || state.teaching.waiting;
       return '<section class="bloc"><h2>' + h.esc(w.codeTitle) + '</h2>' + (state.teaching.me !== null
         ? '<p>' + h.esc(w.known) + '</p><p class="aide">' + h.esc(w.forgetHelp) + '</p>' + h.button('forgetTeacher', h.esc(texts.access.forget), { class: 'btn petit' })
         : '<p class="aide">' + h.esc(w.codeHelp) + '</p><label for="teacher-code">' + h.esc(w.code) + '</label><div class="ajout">'
           + '<input type="text" id="teacher-code" autocomplete="off" autocapitalize="none" spellcheck="false"'
-          + h.attributes({ placeholder: texts.access.example, disabled: code.checking, 'aria-invalid': code.error ? 'true' : null,
+          + h.attributes({ placeholder: texts.access.example, disabled: checking, 'aria-invalid': code.error ? 'true' : null,
             'aria-describedby': code.error ? 'erreur-enseignant' : null }) + '>'
-          + h.button('enterTeacher', h.esc(code.checking ? texts.access.checking : w.enter), { class: 'btn', disabled: code.checking }) + '</div>'
+          + h.button('enterTeacher', h.esc(checking ? texts.access.checking : w.enter), { class: 'btn', disabled: checking }) + '</div>'
           + (code.error ? '<p class="erreur" role="alert" id="erreur-enseignant">' + h.esc(code.error) + '</p>' : '')) + '</section>'
         + (review.isAdmin(state) ? '<section class="bloc"><h2>' + h.esc(w.title) + '</h2><p class="aide">' + h.esc(w.help) + '</p>'
           + h.button('openTeachers', h.esc(w.open), { class: 'btn petit' }) + '</section>' : '');
@@ -4581,8 +4589,9 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
     }
 
     function classesScreen(state) {
-      return h.header(state.author, h.settingsButton()) + '<div class="corps">' + h.tabs(state) + h.storageWarning(state) + h.title(t.title)
-        + '<p class="aide">' + h.esc(t.help) + '</p><ul class="liste">' + classes.mine(state).map(function (item) {
+      var top = h.header(state.author, h.settingsButton()) + '<div class="corps">' + h.tabs(state) + h.storageWarning(state) + h.title(t.title);
+      if (state.teaching.me === null) return top + h.teacherNeeded(state, t.noCode) + h.message(state) + '</div>';
+      return top + '<p class="aide">' + h.esc(t.help) + '</p><ul class="liste">' + classes.mine(state).map(function (item) {
           var name = nameOf(item);
           var locked = classes.isLocked(item);
           return '<li class="fiche"><p class="enonce">' + h.esc(name) + '</p>' + (item.code ? '<p class="code">' + h.esc(item.code) + '</p>' : '')
@@ -4807,19 +4816,22 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
 
   // ----------------------------------------------------------------- accueil
 
-  function showsDecks(state) { return state.teaching.me !== null || review.isAdmin(state); }
+  // Pour une page réservée aux enseignants. Le code retenu par l'appareil met un instant à être vérifié.
+  function teacherNeeded(state, text) {
+    return state.teaching.waiting ? '<p class="aide" role="status">' + esc(texts.access.checking) + '</p>'
+      : '<p class="aide">' + esc(text) + '</p>' + button('openSettings', esc(texts.teachers.toSettings), { class: 'btn plein large' });
+  }
 
   function tabs(state) {
     var count = state.review.items.length;
-    var teacher = state.teaching.me !== null;
-    return '<div class="rangee egale onglets' + (teacher && review.canReview(state) ? ' nombreux' : '') + '" role="group">'
+    return '<div class="rangee egale onglets' + (review.canReview(state) ? ' nombreux' : '') + '" role="group">'
       + choice('setTab', esc(texts.home.title), state.tab === 'mine', { 'data-tab': 'mine' })
       + choice('setTab', esc(texts.library.title), state.tab === 'library', { 'data-tab': 'library' })
       + (review.canReview(state)
         ? choice('setTab', esc(texts.review.title) + (count > 0 ? ' (' + count + ')' : ''), state.tab === 'review', { 'data-tab': 'review' })
         : '')
-      + (showsDecks(state) ? choice('setTab', esc(texts.decks.tab), state.tab === 'decks', { 'data-tab': 'decks' }) : '')
-      + (teacher ? choice('setTab', esc(texts.classes.tab), state.tab === 'classes', { 'data-tab': 'classes' }) : '') + '</div>';
+      + choice('setTab', esc(texts.decks.tab), state.tab === 'decks', { 'data-tab': 'decks' })
+      + choice('setTab', esc(texts.classes.tab), state.tab === 'classes', { 'data-tab': 'classes' }) + '</div>';
   }
 
   function welcome(state) {
@@ -5934,7 +5946,7 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
 
   var helpers = {
     esc: esc, fill: fill, attributes: attributes, button: button, choice: choice, chip: chip, heading: heading, tags: tags, title: title,
-    header: header, footer: footer, tabs: tabs, message: message, settingsButton: settingsButton, storageWarning: storageWarning,
+    header: header, footer: footer, tabs: tabs, teacherNeeded: teacherNeeded, message: message, settingsButton: settingsButton, storageWarning: storageWarning,
     errorAttributes: errorAttributes, errorText: errorText, libraryContent: libraryContent,
   };
   var teaching = deckViews(helpers);
@@ -5956,8 +5968,8 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
     if (state.screen === 'class') return classroom.classScreen(state);
     if (state.screen === 'deckPick') return teaching.pickScreen(state);
     if (state.screen === 'teachers' && review.isAdmin(state)) return teaching.teachersScreen(state);
-    if (state.tab === 'classes' && state.teaching.me !== null) return classroom.classesScreen(state);
-    if (state.tab === 'decks' && showsDecks(state)) return teaching.decksScreen(state);
+    if (state.tab === 'classes') return classroom.classesScreen(state);
+    if (state.tab === 'decks') return teaching.decksScreen(state);
     if (state.tab === 'review' && review.canReview(state)) return reviewScreen(state);
     if (state.tab === 'library') return libraryScreen(state);
     return store.isFirstVisit(state) ? welcome(state) : myCards(state);
@@ -6638,20 +6650,28 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
     });
   }
 
+  function enterKeptCode() {
+    var code = read(TEACHER_KEY);
+    return code && session && !teacherSession ? enterTeacher(code, false) : Promise.resolve();
+  }
+
   function loadDecks() {
     var kept = read(DECKS_KEY);
     if (kept) useDecks(kept, false);
-    refreshDecks().catch(function () { /* la copie gardée suffit */ }).then(function () {
-      var code = read(TEACHER_KEY);
-      return code && enterTeacher(code, false);
-    }).then(runDecks);
+    setTeaching({ waiting: Boolean(read(TEACHER_KEY)) });
+    // D'abord avec la copie gardée, sans attendre le réseau ; puis, si besoin, avec la liste à jour.
+    (kept ? enterKeptCode() : Promise.resolve()).then(refreshDecks).catch(function () { /* la copie gardée suffit */ })
+      .then(enterKeptCode).catch(function () { /* code à retaper */ }).then(function () {
+        setTeaching({ waiting: false });
+        runDecks();
+      });
   }
 
   // `error` : pourquoi le code ne marche plus, ou null si la personne l'oublie d'elle-même.
   function leaveTeacher(error) {
     write(TEACHER_KEY, null);
     teacherSession = null;
-    quietly(decks.setTeaching(state, { me: null, code: { checking: false, error: error } }));
+    quietly(decks.setTeaching(state, { me: null, waiting: false, code: { checking: false, error: error } }));
     if (error) dispatch({ type: 'notifyProblem', message: error });
   }
 
@@ -6666,10 +6686,16 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
       return Promise.resolve();
     }
     setTeaching({ code: { checking: true, error: null } });
+    var known;
     // Un code tout neuf n'est pas forcément dans la copie gardée.
     return (typed ? refreshDecks().catch(function () { /* on essaie avec ce qu'on a */ }) : Promise.resolve()).then(function () {
-      return teacher.open(code, state.teaching.teachers);
+      known = state.teaching.teachers;
+      return teacher.open(code, known);
     }).then(function (opened) {
+      // La liste a pu changer pendant la vérification : ce code n'est peut-être plus le bon.
+      if (opened && publicKeyOf(opened.id) !== JSON.stringify(known.find(function (one) { return one.id === opened.id; }).clePublique)) {
+        return enterTeacher(code, typed);
+      }
       if (opened === null) {
         if (typed) refuse(state.teaching.status === 'ready' ? texts.teachers.wrong : texts.teachers.unread);
         else if (state.teaching.status === 'ready') leaveTeacher(texts.teachers.changed);
@@ -7039,7 +7065,7 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
       write(CODE_KEY, null);
       session = null;
       teacherSession = null;
-      setTeaching({ me: null, names: {}, issued: null, revealed: null });
+      setTeaching({ me: null, waiting: false, names: {}, issued: null, revealed: null });
       dispatch({ type: 'accessRefused' });
     },
     setTab: function (data) {
