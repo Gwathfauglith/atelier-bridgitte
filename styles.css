@@ -363,7 +363,7 @@ summary { min-height: 44px; padding: 10px 0; cursor: pointer; color: var(--viole
   font-weight: 600;
   white-space: nowrap;
 }
-.enchere-texte .symbole { min-width: 0; }
+.enchere-texte .symbole, .couleur-texte .symbole { min-width: 0; }
 .rendu { margin: 6px 0 0; }
 .rendu:empty { display: none; }
 

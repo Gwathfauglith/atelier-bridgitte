@@ -750,7 +750,8 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
       help: 'Écris comme si tu parlais à un ami.',
       bidHelp: 'Pour une enchère, écris 2C, 2K, 2P, 2T ou 2SA\u00a0: le symbole s’affichera tout seul. '
         + 'Écris X pour Contre, XX pour Surcontre et P pour Passe. '
-        + 'Pour des points, écris 15H ou 15-17 HL.',
+        + 'Pour des points, écris 15H ou 15-17 HL. '
+        + 'Cœur, pique, carreau et trèfle deviennent aussi des symboles.',
       shown: 'Les joueurs verront :',
       cardTitle: 'Le titre',
       cardTitleExample: 'Par exemple : ouvrir avec 4-4 en majeures',
@@ -986,9 +987,55 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
     };
   }
 
+  var SUIT_NAME = /c(?:œ|oe)urs?|piques?|carreaux?|tr(?:è|e\u0300?)fles?|[ckpt]/giu;
+  var SUIT_INITIALS = { c: 'C', p: 'P', t: 'T' };
+  // Ce qui annonce une couleur juste avant une lettre seule : « 5 p », « Roi de P », « à P ».
+  var SUIT_CONTEXT = /(?:^|[^\p{L}\p{N}])(?:\d{1,2}|à|a|en|de|du|des|les|le|au|aux|cartes?|fit|couleur|majeure|mineure)[ \u00a0]$/iu;
+
+  // Un tiret suivi d'autre chose qu'une couleur : « T-shirt ».
+  var HYPHENATED = /^-(?!(?:c(?:œ|oe)urs?|piques?|carreaux?|tr(?:è|e\u0300?)fles?|[ckpt])(?![\p{L}\p{N}]))[\p{L}\p{N}]/iu;
+
+  // Une lettre seule n'est une couleur que si elle ne peut pas être autre chose.
+  // `listed` : elle suit une autre couleur (« C ou P », « T, K »).
+  function isSuitLetter(letter, before, after, listed) {
+    if (/^['’]/.test(after)) return false; // c'est, t'as
+    if (/(?:^|\n)[ \u00a0]*$/.test(before) && after.charAt(0) === ')') return false; // c) d'une liste
+    if (HYPHENATED.test(after) || (/-$/.test(before) && !listed)) return false; // T-shirt, a-t-il
+    if (letter === 'c' && /^[ \u00a0](?:est|était|étaient)(?!\p{L})/iu.test(after)) return false;
+    if (letter === 't' && /^[ \u00a0](?:il|elle|on)(?!\p{L})/iu.test(after)) return false; // a t il
+    // Sans contexte, « p » peut être Passe.
+    return letter !== 'p' || listed || SUIT_CONTEXT.test(before);
+  }
+
+  // Couleurs nommées dans un texte (« cœur », « Piques », « K ») : { start, stop, part }.
+  function suitsIn(text) {
+    var attached = /[\p{L}\p{N}]/u;
+    var found = [];
+    var pattern = new RegExp(SUIT_NAME.source, 'giu');
+    var match = pattern.exec(text);
+    while (match !== null) {
+      var start = match.index;
+      var stop = start + match[0].length;
+      var word = match[0].toLowerCase();
+      var before = text.slice(0, start);
+      var last = found[found.length - 1];
+      var listed = Boolean(last) && /^(?:[ \u00a0]?[-–,/][ \u00a0]?|[ \u00a0](?:ou|et)[ \u00a0])$/i.test(text.slice(last.stop, start));
+      if (attached.test(text.charAt(start - 1)) || attached.test(text.charAt(stop))) {
+        // Un morceau du mot écarté ne compte pas non plus : ses bords sont collés.
+        pattern.lastIndex = start + 1;
+      } else if (word.length > 1 ? !/(?:par[ \u00a0]|contre-)$/i.test(before) : isSuitLetter(word, before, text.slice(stop), listed)) {
+        var suit = word === 'k' || word.indexOf('ca') === 0 ? 'K' : SUIT_INITIALS[word.charAt(0)];
+        found.push({ start: start, stop: stop, part: { suit: suit } });
+      }
+      match = pattern.exec(text);
+    }
+    return found;
+  }
+
   // Découpe un texte en repérant les points et les enchères (« 2C », « 1 SA », « 1sa »), isolés des autres lettres et
   // chiffres. « X », « XX » et « P » (majuscules) sont Contre, Surcontre et Passe ; en toutes lettres,
   // ces mots ne sont reconnus que seuls : « contre 4P » peut vouloir dire autre chose.
+  // Une couleur nommée (« cœur », « K ») donne { suit } sans enchère.
   // Mêmes règles que bid_text_parser.dart dans l'app : les cas de test sont partagés.
   function splitBids(text) {
     var alone = callIn(text);
@@ -996,28 +1043,32 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
     var pattern = new RegExp('([1-7])(?:([PCKTpckt])|[ \\u00a0]?[Ss][Aa])'
       + '|(\\d{1,2})(?:[ \\u00a0]*[-–—à][ \\u00a0]*(\\d{1,2}))?(\\+)?[ \\u00a0]?([Hh][Ll][Dd]|[Hh][Ll]|[Hh])(\\+)?|XX?|P', 'g');
     var attached = /[\p{L}\p{N}]/u;
-    var parts = [];
-    var end = 0;
+    var suits = suitsIn(text);
+    var found = suits.slice();
     var match = pattern.exec(text);
     while (match !== null) {
       var stop = match.index + match[0].length;
-      // « 2 P » : ni 2♠ ni Passe, on ne devine pas.
-      var unclear = match[0] === 'P' && /[0-9][ \u00a0]$/.test(text.slice(0, match.index));
+      // « 2 P » : la couleur, pas Passe.
+      var isSuit = match[0] === 'P' && suits.some(function (one) { return one.start === match.index; });
       var isolated = !attached.test(text.charAt(match.index - 1)) && !attached.test(text.charAt(stop))
         && !(match[3] && text.charAt(stop) === '+');
-      if (unclear || !isolated) {
+      if (isSuit || !isolated) {
         // Un morceau du texte écarté peut encore compter.
         pattern.lastIndex = match.index + 1;
       } else {
         var part = match[1] ? contractIn(match) : match[3] ? pointsIn(match) : callIn(match[0]);
-        if (part) {
-          if (match.index > end) parts.push(text.slice(end, match.index));
-          parts.push(part);
-          end = stop;
-        }
+        if (part) found.push({ start: match.index, stop: stop, part: part });
       }
       match = pattern.exec(text);
     }
+    found.sort(function (a, b) { return a.start - b.start; });
+    var parts = [];
+    var end = 0;
+    found.forEach(function (one) {
+      if (one.start > end) parts.push(text.slice(end, one.start));
+      parts.push(one.part);
+      end = one.stop;
+    });
     if (end < text.length) parts.push(text.slice(end));
     return parts;
   }
@@ -3439,16 +3490,17 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
       : '';
   }
 
-  // Texte d'une fiche, échappé, avec ses enchères en badges.
+  // Texte d'une fiche, échappé, avec ses enchères en badges et ses couleurs en symboles.
   function richText(text) {
     return auction.splitBids(text).map(function (part) {
       if (typeof part === 'string') return esc(part);
+      if (!part.bid) return '<span class="couleur-texte">' + symbol(part.suit) + '</span>';
       return '<span class="enchere-texte">' + (part.suit ? part.level + '\u00a0' + symbol(part.suit) : esc(part.bid))
         + '</span>';
     }).join('');
   }
 
-  // Rendu montré sous une case de saisie, vide s'il n'y a aucune enchère.
+  // Rendu montré sous une case de saisie, vide s'il n'y a ni enchère, ni points, ni couleur.
   function livePreview(text) {
     var found = auction.splitBids(text).some(function (part) { return typeof part !== 'string'; });
     return found ? '<small>' + esc(texts.question.shown) + '</small> ' + richText(text) : '';
