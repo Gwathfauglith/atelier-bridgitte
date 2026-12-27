@@ -189,6 +189,7 @@ textarea { resize: vertical; }
 .erreur { margin: 6px 0 0; color: var(--rouge); font-weight: 600; }
 .ajout { display: flex; flex-wrap: wrap; gap: 8px; }
 .ajout input[type="text"] { flex: 1 1 200px; width: auto; }
+.ajout .btn { flex: none; margin: 0; }
 
 .mauvaise {
   margin-bottom: 12px;
@@ -397,6 +398,15 @@ summary { min-height: 44px; padding: 10px 0; cursor: pointer; color: var(--viole
 .signal .symbole, .place .symbole { min-width: 0; }
 .plis .pli { margin-top: 6px; }
 .carte.sienne { border-color: var(--violet); background: var(--violet-pale); }
+
+/* Decks */
+ol.liste { list-style: none; }
+.btn.carre { min-width: 46px; padding-inline: 8px; }
+.place-fiche { width: 62px; }
+.liste .ligne.entre:first-child { margin-bottom: 8px; }
+.place-fiche input[type="text"] { min-height: 44px; padding: 6px; text-align: center; }
+.choix.etroit { min-height: 44px; }
+.code { font: 600 20px/1.4 var(--serif); overflow-wrap: anywhere; user-select: all; }
 
 /* Aperçu */
 .dialogue { display: flex; align-items: flex-start; gap: 10px; }

@@ -511,6 +511,8 @@
 
 window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Choisir la bonne ouverture selon les points et la répartition."},{"id":"reponses-1sa","nom":"Réponses à 1 SA","description":"Répondre à l'ouverture d'1 Sans-Atout de son partenaire."},{"id":"conventions","nom":"Conventions","description":"Stayman, Texas et autres enchères conventionnelles."},{"id":"entames","nom":"Entames","description":"Choisir la première carte contre un contrat adverse."}];
 
+window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir aboyer abrasif abreuver abriter abroger abrupt absence absolu absurde abusif abyssal academie acajou acarien accabler accepter acclamer accolade accroche accuser acerbe achat acheter aciduler acier acompte acquerir acronyme acteur actif actuel adepte adequat adhesif adjectif adjuger admettre admirer adopter adorer adoucir adresse adroit adulte adverbe aerer aeronef affaire affecter affiche affreux affubler agacer agencer agile agiter agrafer agreable agrume aider aiguille ailier aimable aisance ajouter ajuster alarmer alchimie alerte algebre algue aliener aliment alleger alliage allouer allumer alourdir alpaga altesse alveole amateur ambigu ambre amenager amertume amidon amiral amorcer amour amovible amphibie ampleur amusant analyse anaphore anarchie anatomie ancien aneantir angle angoisse anguleux animal annexer annonce annuel anodin anomalie anonyme anormal antenne antidote anxieux apaiser aperitif aplanir apologie appareil appeler apporter appuyer aquarium aqueduc arbitre arbuste ardeur ardoise argent arlequin armature armement armoire armure arpenter arracher arriver arroser arsenic arteriel article aspect asphalte aspirer assaut asservir assiette associer assurer asticot astre astuce atelier atome atrium atroce attaque attentif attirer attraper aubaine auberge audace audible augurer aurore automne autruche avaler avancer avarice avenir averse aveugle aviateur avide avion aviser avoine avouer avril axial axiome badge bafouer bagage baguette baignade balancer balcon baleine balisage bambin bancaire bandage banlieue banniere banquier barbier baril baron barque barrage bassin bastion bataille bateau batterie baudrier bavarder belette belier belote benefice berceau berger berline bermuda besace besogne betail beurre biberon bicycle bidule bijou bilan bilingue billard binaire biologie biopsie biotype biscuit bison bistouri bitume bizarre blafard blague blanchir blessant blinder blond bloquer blouson bobard bobine boire boiser bolide bonbon bondir bonheur bonifier bonus bordure borne botte boucle boueux bougie boulon bouquin bourse boussole boutique boxeur branche brasier brave brebis breche breuvage bricoler brigade brillant brioche brique brochure broder bronzer brousse broyeur brume brusque brutal bruyant buffle buisson bulletin bureau burin bustier butiner butoir buvable buvette cabanon cabine cachette cadeau cadre cafeine caillou caisson calculer calepin calibre calmer calomnie calvaire camarade camera camion campagne canal caneton canon cantine canular capable caporal caprice capsule capter capuche carabine carbone caresser caribou carnage carotte carreau carton cascade casier casque cassure causer caution cavalier caverne caviar cedille ceinture celeste cellule cendrier censurer central cercle cerebral cerise cerner cerveau cesser chagrin chaise chaleur chambre chance chapitre charbon chasseur chaton chausson chavirer chemise chenille chequier chercher cheval chien chiffre chignon chimere chiot chlorure chocolat choisir chose chouette chrome chute cigare cigogne cimenter cinema cintrer circuler cirer cirque citerne citoyen citron civil clairon clameur claquer classe clavier client cligner climat clivage cloche clonage cloporte cobalt cobra cocasse cocotier coder codifier coffre cogner cohesion coiffer coincer colere colibri colline colmater colonel combat comedie commande compact concert conduire confier congeler connoter consonne contact convexe copain copie corail corbeau cordage corniche corpus correct cortege cosmique costume coton coude coupure courage couteau couvrir coyote crabe crainte cravate crayon creature crediter cremeux creuser crevette cribler crier cristal critere croire croquer crotale crucial cruel crypter cubique cueillir cuillere cuisine cuivre culminer cultiver cumuler cupide curatif curseur cyanure cycle cylindre cynique daigner damier danger danseur dauphin debattre debiter deborder debrider debutant decaler decembre dechirer decider declarer decorer decrire decupler dedale deductif deesse defensif defiler defrayer degager degivrer deglutir degrafer dejeuner delice deloger demander demeurer demolir denicher denouer dentelle denuder depart depenser dephaser deplacer deposer deranger derober desastre descente desert designer desobeir dessiner destrier detacher detester detourer detresse devancer devenir deviner devoir diable dialogue diamant dicter differer digerer digital digne diluer dimanche diminuer dioxyde directif diriger discuter disposer dissiper distance divertir diviser docile docteur dogme doigt domaine domicile dompter donateur donjon donner dopamine dortoir dorure dosage doseur dossier dotation douanier double douceur douter doyen dragon draper dresser dribbler droiture duperie duplexe durable durcir dynastie eblouir ecarter echarpe echelle eclairer eclipse eclore ecluse ecole economie ecorce ecouter ecraser ecremer ecrivain ecrou ecume ecureuil edifier eduquer effacer effectif effigie effort effrayer effusion egaliser egarer ejecter elaborer elargir electron elegant elephant eleve eligible elitisme eloge elucider eluder emballer embellir embryon emeraude emission emmener emotion emouvoir empereur employer emporter emprise emulsion encadrer enchere enclave encoche endiguer endosser endroit enduire energie enfance enfermer enfouir engager engin englober enigme enjamber enjeu enlever ennemi ennuyeux enrichir enrobage enseigne entasser entendre entier entourer entraver enumerer envahir enviable envoyer enzyme eolien epaissir epargne epatant epaule epicerie epidemie epier epilogue epine episode epitaphe epoque epreuve eprouver epuisant equerre equipe eriger erosion erreur eruption escalier espadon espece espiegle espoir esprit esquiver essayer essence essieu essorer estime estomac estrade etagere etaler etanche etatique eteindre etendoir eternel ethanol ethique ethnie etirer etoffer etoile etonnant etourdir etrange etroit etude euphorie evaluer evasion eventail evidence eviter evolutif evoquer exact exagerer exaucer exceller excitant exclusif excuse executer exemple exercer exhaler exhorter exigence exiler exister exotique expedier explorer exposer exprimer exquis extensif extraire exulter fable fabuleux facette facile facture faiblir falaise fameux famille farceur farfelu farine farouche fasciner fatal fatigue faucon fautif faveur favori febrile feconder federer felin femme femur fendoir feodal fermer feroce ferveur festival feuille feutre fevrier fiasco ficeler fictif fidele figure filature filetage filiere filleul filmer filou filtrer financer finir fiole firme fissure fixer flairer flamme flasque flatteur fleau fleche fleur flexion flocon flore fluctuer fluide fluvial folie fonderie fongible fontaine forcer forgeron formuler fortune fossile foudre fougere fouiller foulure fourmi fragile fraise franchir frapper frayeur fregate freiner frelon fremir frenesie frere friable friction frisson frivole froid fromage frontal frotter fruit fugitif fuite fureur furieux furtif fusion futur gagner galaxie galerie gambader garantir gardien garnir garrigue gazelle gazon geant gelatine gelule gendarme general genie genou gentil geologie geometre geranium germe gestuel geyser gibier gicler girafe givre glace glaive glisser globe gloire glorieux golfeur gomme gonfler gorge gorille goudron gouffre goulot goupille gourmand goutte graduel graffiti graine grand grappin gratuit gravir grenat griffure griller grimper grogner gronder grotte groupe gruger grutier gruyere guepard guerrier guide guimauve guitare gustatif gymnaste gyrostat habitude hachoir halte hameau hangar hanneton haricot harmonie harpon hasard helium hematome herbe herisson hermine heron hesiter heureux hiberner hibou hilarant histoire hiver homard hommage homogene honneur honorer honteux horde horizon horloge hormone horrible houleux housse hublot huileux humain humble humide humour hurler hydromel hygiene hymne hypnose idylle ignorer iguane illicite illusion image imbiber imiter immense immobile immuable impact imperial implorer imposer imprimer imputer incarner incendie incident incliner incolore indexer indice inductif inedit ineptie inexact infini infliger informer infusion ingerer inhaler inhiber injecter injure innocent inoculer inonder inscrire insecte insigne insolite inspirer instinct insulter intact intense intime intrigue intuitif inutile invasion inventer inviter invoquer ironique irradier irreel irriter isoler ivoire ivresse jaguar jaillir jambe janvier jardin jauger jaune javelot jetable jeton jeudi jeunesse joindre joncher jongler joueur jouissif journal jovial joyau joyeux jubiler jugement junior jupon juriste justice juteux juvenile kayak kimono kiosque label labial labourer lacerer lactose lagune laine laisser laitier lambeau lamelle lampe lanceur langage lanterne lapin largeur larme laurier lavabo lavoir lecture legal leger legume lessive lettre levier lexique lezard liasse liberer libre licence licorne liege lievre ligature ligoter ligue limer limite limonade limpide lineaire lingot lionceau liquide lisiere lister lithium litige littoral livreur logique lointain loisir lombric loterie louer lourd loutre louve loyal lubie lucide lucratif lueur lugubre luisant lumiere lunaire lundi luron lutter luxueux machine magasin magenta magique maigre maillon maintien mairie maison majorer malaxer malefice malheur malice mallette mammouth mandater maniable manquant manteau manuel marathon marbre marchand mardi maritime marqueur marron marteler mascotte massif materiel matiere matraque maudire maussade mauve maximal mechant meconnu medaille medecin mediter meduse meilleur melange melodie membre memoire menacer mener menhir mensonge mentor mercredi merite merle messager mesure metal meteore methode metier meuble miauler microbe miette mignon migrer milieu million mimique mince mineral minimal minorer minute miracle miroiter missile mixte mobile moderne moelleux mondial moniteur monnaie monotone monstre montagne monument moqueur morceau morsure mortier moteur motif mouche moufle moulin mousson mouton mouvant multiple munition muraille murene murmure muscle museum musicien mutation muter mutuel myriade myrtille mystere mythique nageur nappe narquois narrer natation nation nature naufrage nautique navire nebuleux nectar nefaste negation negliger negocier neige nerveux nettoyer neurone neutron neveu niche nickel nitrate niveau noble nocif nocturne noirceur noisette nomade nombreux nommer normatif notable notifier notoire nourrir nouveau novateur novembre novice nuage nuancer nuire nuisible numero nuptial nuque nutritif obeir objectif obliger obscur observer obstacle obtenir obturer occasion occuper ocean octobre octroyer octupler oculaire odeur odorant offenser officier offrir ogive oiseau oisillon olfactif olivier ombrage omettre onctueux onduler onereux onirique opale opaque operer opinion opportun opprimer opter optique orageux orange orbite ordonner oreille organe orgueil orifice ornement orque ortie osciller osmose ossature otarie ouragan ourson outil outrager ouvrage ovation oxyde oxygene ozone paisible palace palmares palourde palper panache panda pangolin paniquer panneau panorama pantalon papaye papier papoter papyrus paradoxe parcelle paresse parfumer parler parole parrain parsemer partager parure parvenir passion pasteque paternel patience patron pavillon pavoiser payer paysage peigne peintre pelage pelican pelle pelouse peluche pendule penetrer penible pensif penurie pepite peplum perdrix perforer periode permuter perplexe persil perte peser petale petit petrir peuple pharaon phobie phoque photon phrase physique piano pictural piece pierre pieuvre pilote pinceau pipette piquer pirogue piscine piston pivoter pixel pizza placard plafond plaisir planer plaque plastron plateau pleurer plexus pliage plomb plonger pluie plumage pochette poesie poete pointe poirier poisson poivre polaire policier pollen polygone pommade pompier ponctuel ponderer poney portique position posseder posture potager poteau potion pouce poulain poumon pourpre poussin pouvoir prairie pratique precieux predire prefixe prelude prenom presence pretexte prevoir primitif prince prison priver probleme proceder prodige profond progres proie projeter prologue promener propre prospere proteger prouesse proverbe prudence pruneau psychose public puceron puiser pulpe pulsar punaise punitif pupitre purifier puzzle pyramide quasar querelle question quietude quitter quotient racine raconter radieux ragondin raideur raisin ralentir rallonge ramasser rapide rasage ratisser ravager ravin rayonner reactif reagir realiser reanimer recevoir reciter reclamer recolter recruter reculer recycler rediger redouter refaire reflexe reformer refrain refuge regalien region reglage regulier reiterer rejeter rejouer relatif relever relief remarque remede remise remonter remplir remuer renard renfort renifler renoncer rentrer renvoi replier reporter reprise reptile requin reserve resineux resoudre respect rester resultat retablir retenir reticule retomber retracer reunion reussir revanche revivre revolte revulsif richesse rideau rieur rigide rigoler rincer riposter risible risque rituel rival riviere rocheux romance rompre ronce rondin roseau rosier rotatif rotor rotule rouge rouille rouleau routine royaume ruban rubis ruche ruelle rugueux ruiner ruisseau ruser rustique rythme sabler saboter sabre sacoche safari sagesse saisir salade salive salon saluer samedi sanction sanglier sarcasme sardine saturer saugrenu saumon sauter sauvage savant savonner scalpel scandale scelerat scenario sceptre schema science scinder score scrutin sculpter seance secable secher secouer secreter sedatif seduire seigneur sejour selectif semaine sembler semence seminal senateur sensible sentence separer sequence serein sergent serieux serrure serum service sesame sevir sevrage sextuple sideral siecle sieger siffler sigle signal silence silicium simple sincere sinistre siphon sirop sismique situer skier social socle sodium soigneux soldat soleil solitude soluble sombre sommeil somnoler sonde songeur sonnette sonore sorcier sortir sosie sottise soucieux soudure souffle soulever soupape source soutirer souvenir spacieux spatial special sphere spiral stable station sternum stimulus stipuler strict studieux stupeur styliste sublime substrat subtil subvenir succes sucre suffixe suggerer suiveur sulfate superbe supplier surface suricate surmener surprise sursaut survie suspect syllabe symbole symetrie synapse syntaxe systeme tabac tablier tactile tailler talent talisman talonner tambour tamiser tangible tapis taquiner tarder tarif tartine tasse tatami tatouage taupe taureau taxer temoin temporel tenaille tendre teneur tenir tension terminer terne terrible tetine texte theme theorie therapie thorax tibia tiede timide tirelire tiroir tissu titane titre tituber toboggan tolerant tomate tonique tonneau toponyme torche tordre tornade torpille torrent torse tortue totem toucher tournage tousser toxine traction trafic tragique trahir train trancher travail trefle tremper tresor treuil triage tribunal tricoter trilogie triomphe tripler triturer trivial trombone tronc tropical troupeau tuile tulipe tumulte tunnel turbine tuteur tutoyer tuyau tympan typhon typique tyran ubuesque ultime ultrason unanime unifier union unique unitaire univers uranium urbain urticant usage usine usuel usure utile utopie vacarme vaccin vagabond vague vaillant vaincre vaisseau valable valise vallon valve vampire vanille vapeur varier vaseux vassal vaste vecteur vedette vegetal vehicule veinard veloce vendredi venerer venger venimeux ventouse verdure verin vernir verrou verser vertu veston veteran vetuste vexant vexer viaduc viande victoire vidange video vignette vigueur vilain village vinaigre violon vipere virement virtuose virus visage viseur vision visqueux visuel vital vitesse viticole vitrine vivace vivipare vocation voguer voile voisin voiture volaille volcan voltiger volume vorace vortex voter vouloir voyage voyelle wagon xenon yacht zebre zenith zeste zoologie'.split(' ');
+
 // Tous les textes affichés. Les parties entre accolades sont remplacées à l'affichage.
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) {
@@ -783,6 +785,106 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
       loseMany: '{n} fiches le perdront, sans autre changement.',
       everyone: 'Il disparaîtra aussi de l’application.',
       done: 'Le thème est supprimé de Bridgitte.',
+    },
+    decks: {
+      tab: 'Decks',
+      title: 'Mes decks',
+      help: 'Un deck, c’est une liste de fiches dans l’ordre que tu veux.',
+      noCode: 'Pour créer tes decks, tape ton code enseignant dans les paramètres.',
+      create: 'Nouveau deck',
+      others: 'Decks des autres',
+      noOther: 'Aucun pour le moment.',
+      unnamed: 'Deck sans nom',
+      empty: 'Aucune fiche',
+      one: '1 fiche',
+      many: '{n} fiches',
+      steps: { draft: 'Pas encore enregistré', toSend: 'Pas encore parti', pending: 'Envoi en cours', refused: 'À revoir', accepted: 'Enregistré' },
+      removing: 'Suppression en cours',
+      conflictChip: 'Changé ailleurs',
+      edit: 'Modifier',
+      show: 'Voir',
+      copy: 'Copier',
+      remove: 'Supprimer',
+      resend: 'Envoyer à nouveau',
+      copyOf: 'Copie de {name}',
+      newTitle: 'Nouveau deck',
+      editTitle: 'Modifier le deck',
+      name: 'Le nom du deck',
+      nameExample: 'Par exemple : les ouvertures',
+      nameHelp: 'Il sera visible de tous : n’y mets ni nom de personne, ni nom d’école.',
+      pick: 'Choisir les fiches',
+      add: 'Ajouter',
+      inside: 'Dans le deck',
+      addAll: 'Ajouter ces {n} fiches',
+      done: 'C’est bon',
+      place: 'Place de : {name}',
+      up: 'Monter',
+      down: 'Descendre',
+      takeOut: 'Enlever du deck',
+      save: 'Enregistrer le deck',
+      back: 'Retour',
+      missing: 'Ce deck n’existe plus.',
+      changed: 'Ce deck a changé sur un autre appareil depuis que tu as commencé.',
+      gone: 'Ce deck a été supprimé depuis que tu as commencé.',
+      keepMine: 'Garder ce que j’ai fait',
+      takeOnline: 'Prendre l’autre version',
+      forget: 'L’oublier aussi',
+      chooseFirst: 'Choisis d’abord quelle version garder, en haut de la page.',
+      sending: 'C’est parti. Le deck sera enregistré dans une minute environ.',
+      saved: 'Ton deck est enregistré.',
+      removed: 'Le deck est supprimé.',
+      left: 'Ton deck reste sur cet appareil : tu pourras l’envoyer à nouveau.',
+      confirmTitle: 'Supprimer le deck «\u00a0{name}\u00a0»\u00a0?',
+      confirmText: 'Les fiches, elles, restent dans Bridgitte.',
+      errors: {
+        name: 'Donne un nom au deck',
+        longName: 'Le nom est trop long : 60 caractères au plus',
+        cards: 'Mets au moins une fiche dans le deck',
+        tooMany: 'Un deck contient 500 fiches au plus.',
+      },
+    },
+    teachers: {
+      codeTitle: 'Code enseignant',
+      codeHelp: 'Il te donne tes decks à toi. C’est l’administrateur qui le crée.',
+      code: 'Ton code enseignant',
+      enter: 'Valider',
+      known: 'Ton code enseignant est enregistré sur cet appareil.',
+      welcome: 'C’est bon : tes decks sont dans l’onglet « Decks ».',
+      forgetHelp: 'Si tu l’oublies ici, tes decks enregistrés restent dans Bridgitte.',
+      empty: 'Écris ton code enseignant.',
+      wrong: 'Ce code n’est pas reconnu. S’il est tout neuf, attends une minute et réessaie.',
+      changed: 'Ton code enseignant ne marche plus. Demande le nouveau à l’administrateur.',
+      unread: 'Je n’arrive pas à vérifier ce code. Vérifie ta connexion.',
+      title: 'Enseignants',
+      help: 'Donne un code à chaque enseignant pour qu’il ait ses propres decks.',
+      open: 'Gérer les enseignants',
+      name: 'Ajouter un enseignant',
+      nameExample: 'Son prénom',
+      nameNeeded: 'Écris son prénom',
+      create: 'Créer son code',
+      rename: 'Nouveau prénom pour {name}',
+      saveName: 'Enregistrer',
+      busy: 'Un instant, je m’en occupe…',
+      issued: 'Voici le code de {name} :',
+      issuedHelp: 'Note-le et donne-le-lui : il ne sera plus jamais montré. Il marchera dans une minute environ.',
+      copy: 'Copier',
+      copied: 'Le code est copié.',
+      notCopied: 'Je n’ai pas pu le copier : recopie-le à la main.',
+      noted: 'C’est noté',
+      none: 'Pas encore d’enseignant.',
+      unreadable: 'Prénom à réécrire',
+      noDeck: 'Aucun deck',
+      oneDeck: '1 deck',
+      manyDecks: '{n} decks',
+      newCode: 'Nouveau code',
+      changeName: 'Changer le prénom',
+      remove: 'Retirer',
+      codeConfirm: 'Donner un nouveau code à {name} ?',
+      codeConfirmText: 'L’ancien ne marchera plus. Ses decks restent.',
+      removeConfirm: 'Retirer {name} ?',
+      removeConfirmText: 'Son code ne marchera plus. Ses decks restent : tu pourras les supprimer un par un.',
+      renamed: 'Le prénom est changé. La liste se met à jour dans une minute environ.',
+      removed: 'C’est fait. La liste se met à jour dans une minute environ.',
     },
     settings: {
       title: 'Paramètres',
@@ -1482,17 +1584,120 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
   };
 });
 
+// Règles des decks et des enseignants, communes à l'atelier et au programme qui reçoit les demandes.
+// Un deck en ligne : { id, nom, fiches, enseignant, version } ; `fiches` : identifiants, dans l'ordre de l'enseignant.
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) {
+    module.exports = factory(require('./content-rules.js'));
+  } else {
+    root.AtelierDeckRules = factory(root.ContentRules);
+  }
+})(typeof window !== 'undefined' ? window : this, function (rules) {
+  var FORMAT = 'bridgitte-decks';
+  var VERSION = 1;
+  var MAX_NAME = 60;
+  var MAX_CARDS = 500;
+  var MAX_DECKS = 200;
+  var ID = /^[0-9a-f]{24}$/;
+  // Largement assez pour une clé ou un prénom chiffrés.
+  var MAX_SECRET = 2000;
+
+  function isObject(value) { return value !== null && typeof value === 'object' && !Array.isArray(value); }
+
+  function isId(value) { return typeof value === 'string' && ID.test(value); }
+
+  function isShort(value) { return typeof value === 'string' && value !== '' && value.length <= MAX_SECRET; }
+
+  // Ce qui empêche d'enregistrer ce deck : name, longName, cards, tooMany, broken, ou null.
+  function problem(deck) {
+    if (!isObject(deck) || !isId(deck.id) || typeof deck.nom !== 'string' || !Array.isArray(deck.fiches)) return 'broken';
+    if (deck.nom.trim() === '') return 'name';
+    if (deck.nom.trim().length > MAX_NAME) return 'longName';
+    if (deck.fiches.length === 0) return 'cards';
+    if (deck.fiches.length > MAX_CARDS) return 'tooMany';
+    var sound = deck.fiches.every(function (id) { return typeof id === 'string' && rules.ID_PATTERN.test(id); });
+    return sound && new Set(deck.fiches).size === deck.fiches.length ? null : 'broken';
+  }
+
+  function isSecret(value) { return isObject(value) && isShort(value.iv) && isShort(value.donnees); }
+
+  // Ne garde que les champs connus. null si l'enseignant est abîmé.
+  function toTeacher(raw) {
+    if (!isSecret(raw) || !isId(raw.id) || !isId(raw.marque) || !isObject(raw.clePublique)
+      || !isShort(raw.clePublique.x) || !isShort(raw.clePublique.y)) return null;
+    var teacher = {
+      id: raw.id, marque: raw.marque, clePublique: { kty: 'EC', crv: 'P-256', x: raw.clePublique.x, y: raw.clePublique.y },
+      iv: raw.iv, donnees: raw.donnees,
+    };
+    if (isSecret(raw.nom)) teacher.nom = { iv: raw.nom.iv, donnees: raw.nom.donnees };
+    return teacher;
+  }
+
+  // Deck déjà enregistré ; il peut être vide si toutes ses fiches ont été supprimées de Bridgitte. null s'il est abîmé.
+  function toDeck(raw) {
+    if (!isObject(raw) || !isId(raw.enseignant) || !Number.isInteger(raw.version) || raw.version < 1) return null;
+    var found = problem(raw);
+    if (found !== null && found !== 'cards') return null;
+    return { id: raw.id, nom: raw.nom.trim(), fiches: raw.fiches.slice(), enseignant: raw.enseignant, version: raw.version };
+  }
+
+  // Deck gardé sur un appareil (voir decks.js), ou null s'il est abîmé. Il peut n'avoir encore ni nom ni fiche.
+  function toDraft(raw) {
+    if (!isObject(raw) || !isId(raw.id) || !isId(raw.enseignant) || typeof raw.nom !== 'string' || !Array.isArray(raw.fiches)
+      || !Number.isInteger(raw.depuis) || raw.depuis < 0 || ['draft', 'toSend', 'pending', 'refused', 'accepted'].indexOf(raw.status) < 0) return null;
+    var sent = raw.status !== 'draft';
+    if (sent && (!isId(raw.demande) || !/^\d{4}-\d{2}-\d{2}$/.test(raw.date))) return null;
+    var draft = {
+      id: raw.id, enseignant: raw.enseignant, nom: raw.nom, depuis: raw.depuis, vu: raw.vu === true, status: raw.status,
+      fiches: Array.from(new Set(raw.fiches.filter(function (id) { return typeof id === 'string' && rules.ID_PATTERN.test(id); }))),
+    };
+    if (raw.supprime === true) draft.supprime = true;
+    return sent ? Object.assign(draft, {
+      demande: raw.demande, date: raw.date, number: Number.isInteger(raw.number) ? raw.number : null, reply: String(raw.reply || ''),
+    }) : draft;
+  }
+
+  // { teachers, decks }, ou null si ce n'est pas la copie des decks. Une entrée abîmée est écartée seule.
+  function parse(text) {
+    var file;
+    try {
+      file = JSON.parse(text);
+    } catch (error) {
+      return null;
+    }
+    if (!isObject(file) || file.format !== FORMAT || file.version !== VERSION || !Array.isArray(file.enseignants) || !Array.isArray(file.decks)) return null;
+    return { teachers: file.enseignants.map(toTeacher).filter(Boolean), decks: file.decks.map(toDeck).filter(Boolean) };
+  }
+
+  // Le texte publié. `cardIds` : les fiches de Bridgitte ; les autres sortent des decks.
+  function build(content, cardIds) {
+    var known = new Set(cardIds);
+    return JSON.stringify({
+      format: FORMAT, version: VERSION,
+      enseignants: content.teachers.map(toTeacher).filter(Boolean),
+      decks: content.decks.map(toDeck).filter(Boolean).map(function (deck) {
+        return Object.assign({}, deck, { fiches: deck.fiches.filter(function (id) { return known.has(id); }) });
+      }),
+    }) + '\n';
+  }
+
+  return {
+    MAX_NAME: MAX_NAME, MAX_CARDS: MAX_CARDS, MAX_DECKS: MAX_DECKS, isId: isId, isSecret: isSecret, problem: problem, toTeacher: toTeacher, toDeck: toDeck, toDraft: toDraft,
+    parse: parse, build: build,
+  };
+});
+
 // État de l'atelier et ses transformations (logique pure : aucune modification en place).
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) {
     module.exports = factory(require('./content-rules.js'), require('./texts.js'),
       require('./auction.js'), require('./deal-builder.js'), require('./play.js'), require('./seating.js'),
-      require('./appearance.js'));
+      require('./appearance.js'), require('./deck-rules.js'));
   } else {
     root.AtelierStore = factory(root.ContentRules, root.AtelierTexts, root.AtelierAuction,
-      root.AtelierDealBuilder, root.AtelierPlay, root.AtelierSeating, root.AtelierAppearance);
+      root.AtelierDealBuilder, root.AtelierPlay, root.AtelierSeating, root.AtelierAppearance, root.AtelierDeckRules);
   }
-})(typeof window !== 'undefined' ? window : this, function (rules, texts, auction, builder, play, seating, appearance) {
+})(typeof window !== 'undefined' ? window : this, function (rules, texts, auction, builder, play, seating, appearance, deckRules) {
   var ID_ALPHABET = 'abcdefghijklmnopqrstuvwxyz0123456789';
   var ID_LENGTH = 8;
   // Les identifiants sont publics : jamais de prénom dedans.
@@ -1516,6 +1721,14 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
       review: { status: 'idle', items: [], shown: null, word: '', busy: false, sending: null, returned: {} },
       // `versions` : [{ version, date, difference }], la plus récente d'abord.
       history: { status: 'idle', versions: [], more: false },
+      // Decks commencés ou en route sur cet appareil (voir decks.js).
+      decks: [],
+      // `me` : identifiant de l'enseignant qui a tapé son code ; `names` : prénoms, pour l'administrateur ;
+      // `issued` : { name, code } d'un code tout neuf. Rien de tout cela n'est sauvegardé.
+      teaching: {
+        status: 'idle', teachers: [], online: [], me: null, code: { checking: false, error: null }, shown: null,
+        names: {}, busy: false, issued: null, renaming: null,
+      },
     };
   }
 
@@ -2036,7 +2249,12 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
     },
     clearFilters: function (state) { return changeLibrary(state, { query: '', theme: '', level: 0 }); },
     showCard: function (state, action) {
-      return changeLibrary(assign(state, { screen: 'card', errors: {}, askAuthor: isBlank(state.author) }), { shown: action.id });
+      return changeLibrary(assign(state, { screen: 'card', errors: {}, askAuthor: isBlank(state.author) }),
+        { shown: action.id, from: state.screen });
+    },
+    // On revient là d'où l'on venait : la liste, ou le deck en cours.
+    closeCard: function (state) {
+      return ['deck', 'deckPick'].indexOf(state.library.from) >= 0 ? assign(state, { screen: state.library.from }) : goHome(state);
     },
     sendingStep: function (state, action) { return assign(state, { sending: action.step }); },
     historyChanged: function (state, action) {
@@ -2058,6 +2276,11 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
       } });
     },
     openSettings: function (state) { return assign(goHome(state), { screen: 'settings' }); },
+    openTeachers: function (state) { return assign(state, { screen: 'teachers', errors: {} }); },
+    pickCards: function (state) { return assign(state, { screen: 'deckPick', errors: {} }); },
+    donePicking: function (state) { return assign(state, { screen: 'deck' }); },
+    ask: function (state, action) { return assign(state, { confirm: action.confirm }); },
+    setErrors: function (state, action) { return assign(state, { errors: action.errors }); },
     setAppearance: function (state, action) {
       return appearance.isChoice(action.value) ? assign(state, { appearance: action.value }) : state;
     },
@@ -2155,7 +2378,7 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
   function serialize(state) {
     return JSON.stringify({
       author: state.author, cards: state.cards, proposedThemes: state.proposedThemes, proposals: state.proposals,
-      decisions: state.decisions,
+      decisions: state.decisions, decks: state.decks,
     });
   }
 
@@ -2174,6 +2397,7 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
       proposedThemes: Array.isArray(saved.proposedThemes) ? saved.proposedThemes.filter(isTheme) : [],
       proposals: Array.isArray(saved.proposals) ? saved.proposals.map(toProposal).filter(Boolean) : [],
       decisions: Array.isArray(saved.decisions) ? saved.decisions.filter(isDecision) : [],
+      decks: Array.isArray(saved.decks) ? saved.decks.map(deckRules.toDraft).filter(Boolean) : [],
     };
   }
 
@@ -2465,7 +2689,11 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
   function verify(access, level, text, signature) {
     var entry = access.niveaux.find(function (other) { return other.niveau === level; });
     if (!entry) return Promise.resolve(false);
-    return importKey(entry.clePublique, 'verify').then(function (imported) {
+    return verifyKey(entry.clePublique, text, signature);
+  }
+
+  function verifyKey(publicKey, text, signature) {
+    return Promise.resolve().then(function () { return importKey(publicKey, 'verify'); }).then(function (imported) {
       return crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, imported, fromBase64(signature),
         new TextEncoder().encode(text));
     }).catch(function () { return false; });
@@ -2497,9 +2725,106 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
 
   return {
     normalizeCode: normalizeCode, createAccess: createAccess, setLevel: setLevel, setToken: setToken, open: open,
-    sign: sign, verify: verify, seal: seal, unseal: unseal,
+    sign: sign, verify: verify, verifyKey: verifyKey, toBase64: toBase64, fromBase64: fromBase64, seal: seal, unseal: unseal,
     isSupported: isSupported,
   };
+});
+
+// Code enseignant : 6 mots qui déchiffrent la clé de signature d'une personne. Aucun accès au navigateur.
+// En ligne, un enseignant : { id, marque, clePublique, iv, donnees, nom }.
+//   marque : tirée du code, elle retrouve l'enseignant ; iv, donnees : sa clé de signature, chiffrée par le code ;
+//   nom : { iv, donnees }, son prénom, que seul le niveau 3 déchiffre.
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) {
+    module.exports = factory(globalThis.crypto, require('./access.js'));
+  } else {
+    root.AtelierTeacher = factory(root.crypto, root.AtelierAccess);
+  }
+})(typeof window !== 'undefined' ? window : this, function (crypto, access) {
+  var WORD_COUNT = 6;
+  // Volontairement lent, comme pour les codes d'accès.
+  var ROUNDS = 600000;
+  var SALT = 'bridgitte-enseignant-1';
+  var SIGNATURE = { name: 'ECDSA', namedCurve: 'P-256' };
+
+  function bytes(text) { return new TextEncoder().encode(text); }
+
+  function hex(values) {
+    return Array.from(values, function (byte) { return byte.toString(16).padStart(2, '0'); }).join('');
+  }
+
+  // `words` : une puissance de 2 mots, pour un tirage sans préférence.
+  function draw(words) {
+    return Array.from(crypto.getRandomValues(new Uint16Array(WORD_COUNT)), function (value) {
+      return words[value % words.length];
+    }).join('-');
+  }
+
+  // { key, mark } : la clé qui chiffre, et la marque publique.
+  function derive(code, rounds) {
+    return crypto.subtle.importKey('raw', bytes(access.normalizeCode(code)), 'PBKDF2', false, ['deriveBits']).then(function (material) {
+      return crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-512', salt: bytes(SALT), iterations: rounds || ROUNDS }, material, 512);
+    }).then(function (bits) {
+      var all = new Uint8Array(bits);
+      return aesKey(all.slice(0, 32)).then(function (key) { return { key: key, mark: hex(all.slice(32, 44)) }; });
+    });
+  }
+
+  function aesKey(raw) { return crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt', 'decrypt']); }
+
+  function encrypt(key, value) {
+    var iv = crypto.getRandomValues(new Uint8Array(12));
+    return crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv }, key, bytes(JSON.stringify(value))).then(function (data) {
+      return { iv: access.toBase64(iv), donnees: access.toBase64(data) };
+    });
+  }
+
+  function decrypt(key, secret) {
+    return crypto.subtle.decrypt({ name: 'AES-GCM', iv: access.fromBase64(secret.iv) }, key, access.fromBase64(secret.donnees))
+      .then(function (data) { return JSON.parse(new TextDecoder().decode(data)); });
+  }
+
+  // Ce qui va avec un nouveau code : { marque, clePublique, iv, donnees }.
+  function create(code, rounds) {
+    return Promise.all([derive(code, rounds), crypto.subtle.generateKey(SIGNATURE, true, ['sign', 'verify'])]).then(function (found) {
+      return Promise.all([
+        crypto.subtle.exportKey('jwk', found[1].publicKey), crypto.subtle.exportKey('jwk', found[1].privateKey),
+      ]).then(function (keys) {
+        return encrypt(found[0].key, keys[1]).then(function (secret) {
+          return Object.assign({
+            marque: found[0].mark, clePublique: { kty: keys[0].kty, crv: keys[0].crv, x: keys[0].x, y: keys[0].y },
+          }, secret);
+        });
+      });
+    });
+  }
+
+  // { id, key }, ou null si ce code n'est celui d'aucun enseignant.
+  function open(code, teachers, rounds) {
+    if (access.normalizeCode(code) === '') return Promise.resolve(null);
+    return derive(code, rounds).then(function (found) {
+      var teacher = teachers.find(function (one) { return one.marque === found.mark; });
+      if (!teacher) return null;
+      return decrypt(found.key, teacher).then(function (key) { return { id: teacher.id, key: key }; }, function () { return null; });
+    });
+  }
+
+  // Clé des prénoms, tirée de la clé de signature du niveau 3 : elle ne change pas avec le token.
+  function nameKey(adminKey) {
+    return crypto.subtle.digest('SHA-256', bytes('prenoms:' + adminKey.d)).then(aesKey);
+  }
+
+  function hideName(name, adminKey) {
+    return nameKey(adminKey).then(function (key) { return encrypt(key, name); });
+  }
+
+  // Le prénom, ou '' s'il est illisible (le code de niveau 3 a changé).
+  function showName(secret, adminKey) {
+    return nameKey(adminKey).then(function (key) { return decrypt(key, secret); })
+      .then(function (name) { return typeof name === 'string' ? name : ''; }).catch(function () { return ''; });
+  }
+
+  return { draw: draw, create: create, open: open, hideName: hideName, showName: showName };
 });
 
 // Fiches de Bridgitte : lecture de la copie en ligne et recherche (logique pure).
@@ -3290,12 +3615,20 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
       return call('GET', CONTENT + '/contents/contenu.json?ref=' + (commit || 'main'), undefined, 'application/vnd.github.raw+json');
     }
 
+    // Texte des decks en ligne, ou '' s'il n'y en a pas encore.
+    function decks() {
+      return call('GET', CONTENT + '/contents/decks.json?ref=main', undefined, 'application/vnd.github.raw+json').catch(function (error) {
+        if (error.kind === 'missing') return '';
+        throw error;
+      });
+    }
+
     function commits() { return call('GET', CONTENT + '/commits?per_page=' + PAGE_SIZE); }
 
     // Demande déjà créée, retrouvée par son identifiant, ou null.
     function locateByMark(mark) { return find(mark, 1); }
 
-    return { read: read, send: send, find: locateByMark, withdraw: withdraw, list: list, content: content, commits: commits };
+    return { read: read, send: send, find: locateByMark, withdraw: withdraw, list: list, content: content, decks: decks, commits: commits };
   }
 
   return { connect: connect, statusOf: statusOf };
@@ -3507,6 +3840,419 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
   };
 });
 
+// Mes decks et ceux des autres (logique pure). `state.teaching.online` : la copie en ligne. `state.decks` : ce qui est propre à cet appareil :
+//   { id, enseignant, nom, fiches, depuis, vu, status, [supprime, demande, date, number, reply] }
+//   depuis : version en ligne d'où part le changement ; vu : cette version a été vue en ligne ;
+//   status : draft (pas enregistré), toSend, pending, refused, accepted (pas encore publié).
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) {
+    module.exports = factory(require('./deck-rules.js'), require('./texts.js'));
+  } else {
+    root.AtelierDecks = factory(root.AtelierDeckRules, root.AtelierTexts);
+  }
+})(typeof window !== 'undefined' ? window : this, function (rules, texts) {
+  function assign(object, changes) { return Object.assign({}, object, changes); }
+
+  // Un message ne reste affiché que jusqu'à l'action suivante.
+  function clean(state, changes) { return assign(state, assign({ message: null, success: false, errors: {} }, changes)); }
+
+  function setTeaching(state, changes) { return assign(state, { teaching: assign(state.teaching, changes) }); }
+
+  function byId(list, id) { return list.find(function (deck) { return deck.id === id; }); }
+
+  function onlineOf(state, id) { return byId(state.teaching.online, id); }
+
+  function draftOf(state, id) { return byId(state.decks, id); }
+
+  function find(state, id) { return draftOf(state, id) || onlineOf(state, id); }
+
+  function isMine(state, deck) { return state.teaching.me !== null && deck.enseignant === state.teaching.me; }
+
+  // En route : on ne peut plus le changer avant d'avoir la réponse.
+  function isLocked(deck) { return deck.status === 'toSend' || deck.status === 'pending' || deck.supprime === true; }
+
+  function byName(a, b) { return a.nom.localeCompare(b.nom, 'fr'); }
+
+  // Un deck supprimé reste montré tant que la suppression n'est pas acceptée.
+  function mine(state) {
+    var local = state.decks.filter(function (deck) { return isMine(state, deck); });
+    return state.teaching.online.filter(function (deck) { return isMine(state, deck) && !byId(local, deck.id); }).concat(local)
+      .filter(function (deck) { return !(deck.supprime && deck.status === 'accepted'); }).sort(byName);
+  }
+
+  function others(state) {
+    return state.teaching.online.filter(function (deck) { return !isMine(state, deck); }).sort(byName);
+  }
+
+  // Fiches du deck encore dans Bridgitte, dans l'ordre.
+  function cardIds(state, deck) {
+    if (state.library.status !== 'ready') return deck.fiches;
+    var known = new Set(state.library.cards.map(function (card) { return card.id; }));
+    return deck.fiches.filter(function (id) { return known.has(id); });
+  }
+
+  function replace(state, id, draft) {
+    var known = Boolean(draftOf(state, id));
+    var list = known ? state.decks.map(function (deck) { return deck.id === id ? draft : deck; }) : state.decks.concat(draft);
+    return assign(state, { decks: list.filter(Boolean) });
+  }
+
+  function patch(state, id, changes) { return replace(state, id, assign(draftOf(state, id), changes)); }
+
+  // Change le deck ouvert. Le premier changement en fait une copie de travail sur l'appareil.
+  function change(state, make) {
+    var deck = find(state, state.teaching.shown);
+    if (!deck || !isMine(state, deck) || isLocked(deck)) return state;
+    var fiches = cardIds(state, deck);
+    var draft = {
+      id: deck.id, enseignant: deck.enseignant, nom: deck.nom, fiches: fiches, status: 'draft',
+      depuis: draftOf(state, deck.id) ? deck.depuis : deck.version, vu: draftOf(state, deck.id) ? deck.vu : true,
+    };
+    return clean(replace(state, deck.id, assign(draft, make(draft))));
+  }
+
+  function open(state, id) { return clean(setTeaching(state, { shown: id }), { screen: 'deck' }); }
+
+  function start(state, id, nom, fiches) {
+    return open(assign(state, { decks: state.decks.concat({
+      id: id, enseignant: state.teaching.me, nom: nom, fiches: fiches, depuis: 0, vu: false, status: 'draft',
+    }) }), id);
+  }
+
+  function create(state, id) { return state.teaching.me === null ? state : start(state, id, '', []); }
+
+  function copy(state, from, id) {
+    var deck = find(state, from);
+    if (!deck || state.teaching.me === null) return state;
+    return start(state, id, texts.decks.copyOf.replace('{name}', function () { return deck.nom; }).slice(0, rules.MAX_NAME), cardIds(state, deck));
+  }
+
+  // Un nouveau deck resté vide est oublié.
+  function close(state) {
+    return clean(assign(state, {
+      decks: state.decks.filter(function (deck) { return deck.depuis > 0 || deck.status !== 'draft' || deck.nom.trim() !== '' || deck.fiches.length > 0; }),
+    }), { screen: 'home', tab: 'decks', editing: null });
+  }
+
+  function rename(state, nom) { return change(state, function () { return { nom: nom }; }); }
+
+  function add(state, ids) {
+    var deck = find(state, state.teaching.shown);
+    var fresh = deck ? ids.filter(function (id) { return deck.fiches.indexOf(id) < 0; }) : [];
+    if (deck && cardIds(state, deck).length + fresh.length > rules.MAX_CARDS) return clean(state, { message: texts.decks.errors.tooMany });
+    return change(state, function (draft) { return { fiches: draft.fiches.concat(fresh) }; });
+  }
+
+  function remove(state, id) {
+    return change(state, function (draft) { return { fiches: draft.fiches.filter(function (other) { return other !== id; }) }; });
+  }
+
+  // `place` : à partir de 1. Une place trop petite ou trop grande va au bout ; ce qui n'est pas un nombre ne change rien.
+  function move(state, id, place) {
+    if (!Number.isInteger(place)) return clean(state);
+    return change(state, function (draft) {
+      if (draft.fiches.indexOf(id) < 0) return {};
+      var list = draft.fiches.filter(function (other) { return other !== id; });
+      list.splice(Math.min(Math.max(place, 1), draft.fiches.length) - 1, 0, id);
+      return { fiches: list };
+    });
+  }
+
+  // Changé ou supprimé ailleurs depuis le début de ce changement : 'changed', 'gone' ou null.
+  function conflict(state, deck) {
+    if (!draftOf(state, deck.id) || isLocked(deck) || deck.status === 'accepted') return null;
+    var online = onlineOf(state, deck.id);
+    if (online) return online.version > deck.depuis ? 'changed' : null;
+    return deck.vu && deck.depuis > 0 && state.teaching.status === 'ready' ? 'gone' : null;
+  }
+
+  // `side` : 'mine' garde ce changement, 'online' prend ce qui est en ligne.
+  function settleConflict(state, side) {
+    var id = state.teaching.shown;
+    var online = onlineOf(state, id);
+    if (side === 'mine') return clean(patch(state, id, { depuis: online ? online.version : 0, vu: Boolean(online) }));
+    var next = replace(state, id, null);
+    return online ? clean(next) : close(next);
+  }
+
+  // `options` : { id, date } de la demande. Sans changement, revient seulement à la liste.
+  function save(state, options) {
+    var id = state.teaching.shown;
+    var draft = draftOf(state, id);
+    if (!draft || isLocked(draft) || draft.status === 'accepted') return close(state);
+    if (conflict(state, draft)) return clean(state, { message: texts.decks.chooseFirst });
+    var ready = assign(draft, { nom: draft.nom.trim(), fiches: cardIds(state, draft) });
+    var errors = {};
+    if (ready.nom === '') errors.deckName = texts.decks.errors.name;
+    if (ready.nom.length > rules.MAX_NAME) errors.deckName = texts.decks.errors.longName;
+    if (ready.fiches.length === 0) errors.deckCards = texts.decks.errors.cards;
+    if (Object.keys(errors).length > 0) return clean(state, { errors: errors });
+    if (rules.problem(ready) !== null) return clean(state, { message: texts.decks.errors.tooMany });
+    return close(replace(state, id, assign(ready, { status: 'toSend', demande: options.id, date: options.date, number: null, reply: '' })));
+  }
+
+  // Suppression d'un de mes decks. Jamais envoyé : il disparaît tout de suite.
+  function erase(state, id, options) {
+    var deck = find(state, id);
+    if (!deck || !isMine(state, deck) || isLocked(deck)) return state;
+    var online = onlineOf(state, id);
+    var accepted = deck.status === 'accepted' || deck.depuis > 0;
+    if (!online && !accepted) return close(replace(state, id, null));
+    return close(replace(state, id, {
+      id: id, enseignant: deck.enseignant, nom: deck.nom, fiches: deck.fiches, vu: true, supprime: true, status: 'toSend',
+      depuis: online ? Math.max(online.version, deck.depuis || 0) : deck.depuis, demande: options.id, date: options.date, number: null,
+    }));
+  }
+
+  function withStatus(status) {
+    return function (state) { return state.decks.filter(function (deck) { return deck.status === status && isMine(state, deck); }); };
+  }
+
+  // Texte signé par l'enseignant.
+  function content(deck) {
+    var signed = { demande: deck.demande, enseignant: deck.enseignant, deck: { id: deck.id, nom: deck.nom, fiches: deck.fiches }, depuis: deck.depuis };
+    return JSON.stringify(deck.supprime ? assign(signed, { supprime: true }) : signed);
+  }
+
+  function markSent(state, id, number) { return patch(state, id, { status: 'pending', number: number }); }
+
+  function applyAnswer(state, id, answer) {
+    var deck = draftOf(state, id);
+    if (!deck || answer.status === 'pending') return state;
+    if (answer.status === 'accepted') return settle(patch(state, id, { status: 'accepted', depuis: deck.supprime ? deck.depuis : deck.depuis + 1, vu: false }));
+    // Une suppression refusée : le deck en ligne revient.
+    if (deck.supprime) return replace(state, id, null);
+    if (answer.status === 'refused') return patch(state, id, { status: 'refused', reply: answer.reply, vu: true });
+    // Demande perdue ou effacée : à enregistrer de nouveau.
+    return patch(state, id, { status: 'draft' });
+  }
+
+  // Oublie ce qui est maintenant en ligne.
+  function settle(state) {
+    var kept = state.decks.filter(function (deck) {
+      if (deck.status !== 'accepted') return true;
+      var online = onlineOf(state, deck.id);
+      return deck.supprime ? Boolean(online) : !online || online.version < deck.depuis;
+    });
+    return kept.length === state.decks.length ? state : assign(state, { decks: kept });
+  }
+
+  // `fresh` : lu en ligne à l'instant, et non gardé d'une autre visite.
+  function receive(state, found, fresh) {
+    return settle(setTeaching(state, { teachers: found.teachers, online: found.decks, status: fresh ? 'ready' : 'kept' }));
+  }
+
+  return {
+    setTeaching: setTeaching, find: find, isMine: isMine, isLocked: isLocked, mine: mine, others: others, cardIds: cardIds, open: open,
+    create: create, copy: copy, close: close, rename: rename, add: add, remove: remove, move: move, conflict: conflict,
+    settleConflict: settleConflict, save: save, erase: erase, toSend: withStatus('toSend'), pending: withStatus('pending'),
+    accepted: withStatus('accepted'), content: content, markSent: markSent, applyAnswer: applyAnswer, receive: receive,
+  };
+});
+
+// Écrans des decks et des enseignants (logique pure). `h` : les aides communes de views.js.
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) {
+    module.exports = factory(require('./texts.js'), require('./decks.js'), require('./deck-rules.js'), require('./library.js'), require('./review.js'));
+  } else {
+    root.AtelierDeckViews = factory(root.AtelierTexts, root.AtelierDecks, root.AtelierDeckRules, root.AtelierLibrary, root.AtelierReview);
+  }
+})(typeof window !== 'undefined' ? window : this, function (texts, decks, rules, library, review) {
+  var KINDS = { draft: 'reste', toSend: 'reste', refused: 'reste', accepted: 'ok', pending: 'neutre' };
+
+  return function (h) {
+    var t = texts.decks;
+    var w = texts.teachers;
+
+    function count(state, deck) {
+      var n = decks.cardIds(state, deck).length;
+      return n === 0 ? t.empty : n === 1 ? t.one : h.fill(t.many, { n: n });
+    }
+
+    function named(label, deck) { return { 'data-id': deck.id, 'aria-label': label + ' : ' + (deck.nom.trim() || t.unnamed) }; }
+
+    function act(action, label, deck, style) {
+      return h.button(action, h.esc(label), Object.assign({ class: 'btn ' + style }, named(label, deck)));
+    }
+
+    function chips(state, deck) {
+      if (!deck.status) return '';
+      return (decks.conflict(state, deck) ? h.chip('reste', t.conflictChip) : '')
+        + h.chip(KINDS[deck.status], deck.supprime ? t.removing : t.steps[deck.status]);
+    }
+
+    function reply(deck) {
+      return deck.status === 'refused' && deck.reply ? '<p class="aide libre">' + h.esc(h.fill(texts.proposals.reply, { text: deck.reply })) + '</p>' : '';
+    }
+
+    function item(state, deck, actions) {
+      var owner = state.teaching.names[deck.enseignant];
+      return '<li class="fiche"><p class="enonce">' + h.esc(deck.nom.trim() || t.unnamed) + '</p><p class="ligne"><span class="aide">'
+        + h.esc(count(state, deck) + (owner && !decks.isMine(state, deck) ? ' · ' + owner : '')) + '</span>' + chips(state, deck) + '</p>' + reply(deck)
+        + '<div class="gestes">' + actions + '</div></li>';
+    }
+
+    function decksScreen(state) {
+      var teacher = state.teaching.me !== null;
+      var mine = decks.mine(state);
+      var others = decks.others(state);
+      return h.header(state.author, h.settingsButton()) + '<div class="corps">' + h.tabs(state) + h.storageWarning(state) + h.title(t.title)
+        + (teacher ? '<p class="aide">' + h.esc(t.help) + '</p>'
+          + '<ul class="liste">' + mine.map(function (deck) {
+            return item(state, deck, (decks.isLocked(deck) ? act('openDeck', t.show, deck, 'petit') : act('openDeck', t.edit, deck, 'petit'))
+              + (deck.status === 'toSend' ? act('resendDecks', t.resend, deck, 'petit') : '')
+              + act('copyDeck', t.copy, deck, 'lien') + (decks.isLocked(deck) ? '' : act('askDeckRemoval', t.remove, deck, 'lien')));
+          }).join('') + '</ul>' + h.button('newDeck', h.esc(t.create), { class: 'btn plein large' })
+          : '<p class="aide">' + h.esc(t.noCode) + '</p>')
+        + '<h2>' + h.esc(t.others) + '</h2>'
+        + (others.length === 0 ? '<p class="aide">' + h.esc(state.teaching.status === 'idle' ? texts.access.checking : t.noOther) + '</p>'
+          : '<ul class="liste">' + others.map(function (deck) {
+            return item(state, deck, act('openDeck', t.show, deck, 'petit') + (teacher ? act('copyDeck', t.copy, deck, 'petit') : '')
+              + (review.isAdmin(state) ? act('askDeckRemoval', t.remove, deck, 'lien') : ''));
+          }).join('') + '</ul>') + h.message(state) + '</div>';
+    }
+
+    function cardsOf(state, deck) {
+      return decks.cardIds(state, deck).map(function (id) {
+        return state.library.cards.find(function (card) { return card.id === id; });
+      }).filter(Boolean);
+    }
+
+    function cardName(card) { return card.titre || card.question; }
+
+    function cardLine(state, card, index, total, editable) {
+      function tool(action, label, sign, disabled) {
+        return h.button(action, sign, {
+          class: 'btn petit carre', 'data-id': card.id, 'data-step': action === 'moveCard' ? (sign === '↑' ? -1 : 1) : null,
+          disabled: disabled, title: label, 'aria-label': label + ' : ' + cardName(card),
+        });
+      }
+      return '<li class="fiche">' + (editable
+        ? '<div class="ligne entre"><div class="place-fiche"><input type="text" inputmode="numeric" autocomplete="off" data-action="placeCard"'
+          + h.attributes({ 'data-id': card.id, value: index + 1, 'aria-label': h.fill(t.place, { name: cardName(card) }) }) + '></div>'
+          + '<div class="gestes">' + tool('moveCard', t.up, '↑', index === 0) + tool('moveCard', t.down, '↓', index === total - 1)
+          + tool('removeCard', t.takeOut, '✕', false) + '</div></div>'
+        : '<p class="aide">' + (index + 1) + '</p>')
+        + h.heading(card) + '<div class="ligne entre">' + (h.tags(state, card) || '<span></span>')
+        + h.button('showCard', h.esc(texts.library.show), { class: 'btn lien', 'data-id': card.id, 'aria-label': texts.library.show + ' : ' + cardName(card) })
+        + '</div></li>';
+    }
+
+    function conflictNotice(state, deck) {
+      var kind = decks.conflict(state, deck);
+      if (!kind) return '';
+      return '<section class="bloc rappel" role="status"><p>' + h.esc(kind === 'gone' ? t.gone : t.changed) + '</p><div class="gestes">'
+        + h.button('settleDeck', h.esc(t.keepMine), { class: 'btn petit', 'data-side': 'mine' })
+        + h.button('settleDeck', h.esc(kind === 'gone' ? t.forget : t.takeOnline), { class: 'btn petit', 'data-side': 'online' }) + '</div></section>';
+    }
+
+    function deckScreen(state) {
+      var deck = decks.find(state, state.teaching.shown);
+      if (!deck) {
+        return h.header('') + '<div class="corps">' + h.title(t.title) + '<p>' + h.esc(t.missing) + '</p></div>'
+          + h.footer(state, h.button('closeDeck', h.esc(t.back), { class: 'btn large' }));
+      }
+      var editable = decks.isMine(state, deck) && !decks.isLocked(deck);
+      var cards = cardsOf(state, deck);
+      return h.header('') + '<div class="corps">' + h.title(editable ? (deck.depuis === 0 ? t.newTitle : t.editTitle) : deck.nom)
+        + (editable ? (conflictNotice(state, deck) || reply(deck))
+          + '<div class="case"><label for="deck-name">' + h.esc(t.name) + '</label><input type="text" id="deck-name" autocomplete="off" data-action="renameDeck"'
+          + h.attributes(Object.assign({ value: deck.nom, placeholder: t.nameExample, maxlength: rules.MAX_NAME }, h.errorAttributes(state, 'deckName'))) + '>'
+          + h.errorText(state, 'deckName') + '<p class="aide">' + h.esc(t.nameHelp) + '</p></div>'
+          : decks.isLocked(deck) ? '<p class="ligne">' + chips(state, deck) + '</p>' : '')
+        + '<h2>' + h.esc(count(state, deck)) + '</h2>' + (editable ? h.errorText(state, 'deckCards')
+          + h.button('pickCards', h.esc(t.pick), { class: 'btn large' }) : '')
+        + (state.library.status !== 'ready' ? '<p class="aide" role="status">' + h.esc(texts.library.loading) + '</p>' : '')
+        + '<ol class="liste">' + cards.map(function (card, index) { return cardLine(state, card, index, cards.length, editable); }).join('') + '</ol></div>'
+        + h.footer(state, h.button('closeDeck', h.esc(t.back), { class: 'btn' + (editable ? '' : ' large') })
+          + (editable ? h.button('saveDeck', h.esc(t.save), { class: 'btn plein' }) : ''));
+    }
+
+    // Seule partie redessinée pendant la saisie de la recherche.
+    function pickResults(state) {
+      var l = texts.library;
+      var deck = decks.find(state, state.teaching.shown);
+      var inside = new Set(deck ? deck.fiches : []);
+      var found = library.search(state.library.cards, state.library);
+      var fresh = found.filter(function (card) { return !inside.has(card.id); });
+      return '<p class="aide" role="status">' + h.esc(found.length === 0 ? l.none : found.length === 1 ? l.one : h.fill(l.many, { n: found.length })) + '</p>'
+        + '<div class="gestes">' + (fresh.length > 1 ? h.button('addAllCards', h.esc(h.fill(t.addAll, { n: fresh.length })), { class: 'btn petit' }) : '')
+        + (state.library.query.trim() || state.library.theme || state.library.level ? h.button('clearFilters', h.esc(l.clear), { class: 'btn lien' }) : '')
+        + '</div><ul class="liste">' + found.map(function (card) {
+          var chosen = inside.has(card.id);
+          return '<li class="fiche">' + h.heading(card) + h.tags(state, card) + '<div class="gestes">'
+            + h.choice('pickCard', h.esc(chosen ? t.inside : t.add), chosen, { class: 'choix etroit', 'data-id': card.id, 'aria-label': t.add + ' : ' + cardName(card) })
+            + h.button('showCard', h.esc(l.show), { class: 'btn lien', 'data-id': card.id, 'aria-label': l.show + ' : ' + cardName(card) }) + '</div></li>';
+        }).join('') + '</ul>';
+    }
+
+    function pickScreen(state) {
+      var deck = decks.find(state, state.teaching.shown);
+      return h.header(deck ? deck.nom : '') + '<div class="corps">' + h.title(t.pick) + h.libraryContent(state) + '</div>'
+        + h.footer(state, h.button('donePicking', h.esc(t.done + (deck ? ' (' + decks.cardIds(state, deck).length + ')' : '')), { class: 'btn plein large' }));
+    }
+
+    // -------------------------------------------------------- enseignants
+
+    function codeSettings(state) {
+      var code = state.teaching.code;
+      return '<section class="bloc"><h2>' + h.esc(w.codeTitle) + '</h2>' + (state.teaching.me !== null
+        ? '<p>' + h.esc(w.known) + '</p><p class="aide">' + h.esc(w.forgetHelp) + '</p>' + h.button('forgetTeacher', h.esc(texts.access.forget), { class: 'btn petit' })
+        : '<p class="aide">' + h.esc(w.codeHelp) + '</p><label for="teacher-code">' + h.esc(w.code) + '</label><div class="ajout">'
+          + '<input type="text" id="teacher-code" autocomplete="off" autocapitalize="none" spellcheck="false"'
+          + h.attributes({ placeholder: texts.access.example, disabled: code.checking, 'aria-invalid': code.error ? 'true' : null,
+            'aria-describedby': code.error ? 'erreur-enseignant' : null }) + '>'
+          + h.button('enterTeacher', h.esc(code.checking ? texts.access.checking : w.enter), { class: 'btn', disabled: code.checking }) + '</div>'
+          + (code.error ? '<p class="erreur" role="alert" id="erreur-enseignant">' + h.esc(code.error) + '</p>' : '')) + '</section>'
+        + (review.isAdmin(state) ? '<section class="bloc"><h2>' + h.esc(w.title) + '</h2><p class="aide">' + h.esc(w.help) + '</p>'
+          + h.button('openTeachers', h.esc(w.open), { class: 'btn petit' }) + '</section>' : '');
+    }
+
+    function issuedNotice(issued) {
+      return '<section class="bloc rappel" role="status"><p>' + h.esc(h.fill(w.issued, { name: issued.name })) + '</p><p class="code">' + h.esc(issued.code)
+        + '</p><p>' + h.esc(w.issuedHelp) + '</p><div class="gestes">' + h.button('copyCode', h.esc(w.copy), { class: 'btn petit' })
+        + h.button('codeNoted', h.esc(w.noted), { class: 'btn petit' }) + '</div></section>';
+    }
+
+    function teachersScreen(state) {
+      var s = state.teaching;
+      var renaming = s.renaming && s.teachers.find(function (teacher) { return teacher.id === s.renaming; });
+      function nameOf(teacher) { return s.names[teacher.id] || w.unreadable; }
+      function tool(action, label, teacher, style) {
+        return h.button(action, h.esc(label), { class: 'btn ' + style, 'data-id': teacher.id, disabled: s.busy, 'aria-label': label + ' : ' + nameOf(teacher) });
+      }
+      return h.header('') + '<div class="corps">' + h.title(w.title) + (s.busy ? '<p class="annonce" role="status">' + h.esc(w.busy) + '</p>' : '')
+        + (s.issued ? issuedNotice(s.issued) : '')
+        + '<div class="case"><label for="teacher-name">' + h.esc(renaming ? h.fill(w.rename, { name: nameOf(renaming) }) : w.name) + '</label><div class="ajout">'
+        + '<input type="text" id="teacher-name" autocomplete="off" maxlength="60"' + h.attributes(Object.assign({ placeholder: w.nameExample, disabled: s.busy },
+          h.errorAttributes(state, 'teacherName'))) + '>'
+        + h.button('saveTeacher', h.esc(renaming ? w.saveName : w.create), { class: 'btn plein', disabled: s.busy }) + '</div>' + h.errorText(state, 'teacherName')
+        + (renaming ? h.button('stopRenaming', h.esc(texts.confirm.cancel), { class: 'btn lien' }) : '') + '</div>'
+        + (s.teachers.length === 0 ? '<p class="aide">' + h.esc(w.none) + '</p>' : '<ul class="liste">' + s.teachers.slice().sort(function (a, b) {
+          return nameOf(a).localeCompare(nameOf(b), 'fr');
+        }).map(function (teacher) {
+          var n = s.online.filter(function (deck) { return deck.enseignant === teacher.id; }).length;
+          return '<li class="fiche"><p class="enonce">' + h.esc(nameOf(teacher)) + '</p><p class="aide">'
+            + h.esc(n === 0 ? w.noDeck : n === 1 ? w.oneDeck : h.fill(w.manyDecks, { n: n })) + '</p><div class="gestes">'
+            + tool('askNewCode', w.newCode, teacher, 'petit') + tool('renameTeacher', w.changeName, teacher, 'lien')
+            + tool('askTeacherRemoval', w.remove, teacher, 'lien') + '</div></li>';
+        }).join('') + '</ul>') + '</div>' + h.footer(state, h.button('openSettings', h.esc(texts.settings.back), { class: 'btn large' }));
+    }
+
+    function confirmWording(confirm) {
+      if (confirm.type === 'deck') return { title: h.fill(t.confirmTitle, { name: confirm.nom }), text: t.confirmText, action: texts.confirm.remove };
+      if (confirm.type === 'teacherCode') return { title: h.fill(w.codeConfirm, { name: confirm.nom }), text: w.codeConfirmText, action: w.newCode };
+      if (confirm.type === 'teacher') return { title: h.fill(w.removeConfirm, { name: confirm.nom }), text: w.removeConfirmText, action: w.remove };
+      return null;
+    }
+
+    return {
+      decksScreen: decksScreen, deckScreen: deckScreen, pickScreen: pickScreen, pickResults: pickResults, codeSettings: codeSettings,
+      teachersScreen: teachersScreen, confirmWording: confirmWording,
+    };
+  };
+});
+
 // Un rendu HTML par écran (logique pure). Tout texte saisi ou lu dans un fichier passe par esc().
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) {
@@ -3514,14 +4260,14 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
       require('./auction.js'), require('./deal-builder.js'), require('./play.js'), require('./seating.js'),
       require('./store.js'), require('./exchange.js'), require('./appearance.js'),
       require('./library.js'), require('./proposals.js'),
-      require('./review.js'), require('./merge.js'));
+      require('./review.js'), require('./merge.js'), require('./deck-views.js'));
   } else {
     root.AtelierViews = factory(root.ContentRules, root.AtelierTexts, root.AtelierAuction,
       root.AtelierDealBuilder, root.AtelierPlay, root.AtelierSeating, root.AtelierStore, root.AtelierExchange,
       root.AtelierAppearance, root.AtelierLibrary,
-      root.AtelierProposals, root.AtelierReview, root.AtelierMerge);
+      root.AtelierProposals, root.AtelierReview, root.AtelierMerge, root.AtelierDeckViews);
   }
-})(typeof window !== 'undefined' ? window : this, function (rules, texts, auction, builder, play, seating, store, exchange, appearance, library, proposals, review, merge) {
+})(typeof window !== 'undefined' ? window : this, function (rules, texts, auction, builder, play, seating, store, exchange, appearance, library, proposals, review, merge, deckViews) {
   // Nombre de contrats affichés d'emblée (paliers 1 à 3).
   var LOW_CONTRACTS = 15;
   var ENTITIES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', '\'': '&#39;' };
@@ -3644,6 +4390,8 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
 
   // ----------------------------------------------------------------- accueil
 
+  function showsDecks(state) { return state.teaching.me !== null || review.isAdmin(state); }
+
   function tabs(state) {
     var count = state.review.items.length;
     return '<div class="rangee egale onglets" role="group">'
@@ -3651,7 +4399,8 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
       + choice('setTab', esc(texts.library.title), state.tab === 'library', { 'data-tab': 'library' })
       + (review.canReview(state)
         ? choice('setTab', esc(texts.review.title) + (count > 0 ? ' (' + count + ')' : ''), state.tab === 'review', { 'data-tab': 'review' })
-        : '') + '</div>';
+        : '')
+      + (showsDecks(state) ? choice('setTab', esc(texts.decks.tab), state.tab === 'decks', { 'data-tab': 'decks' }) : '') + '</div>';
   }
 
   function welcome(state) {
@@ -3822,6 +4571,9 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
       }).join('') + '</select></div>';
   }
 
+  // Les fiches trouvées, à consulter ou à mettre dans le deck ouvert.
+  function results(state) { return state.screen === 'deckPick' ? teaching.pickResults(state) : libraryResults(state); }
+
   function libraryContent(state) {
     var t = texts.library;
     var filters = state.library;
@@ -3839,7 +4591,7 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
       + select('level', t.level, t.anyLevel, texts.classify.levels.map(function (name, index) {
         return { value: index + 1, label: name };
       }), filters.level)
-      + '</div><div data-results>' + libraryResults(state) + '</div>';
+      + '</div><div data-results>' + results(state) + '</div>';
   }
 
   function libraryScreen(state) {
@@ -4723,7 +5475,8 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
         return choice('setAppearance', esc(t.choices[value]), state.appearance === value, { 'data-value': value });
       }).join('') + '</div>'
       + (state.appearance === 'device' ? '<p class="aide">' + esc(t.deviceHelp) + '</p>' : '')
-      + '</section>' + themesSettings(state) + (review.isAdmin(state) ? adminSettings() : '') + (state.access.level ? accessSettings(state) : '') + '</div>'
+      + '</section>' + themesSettings(state) + (review.isAdmin(state) ? adminSettings() : '') 
+      + (state.access.level ? teaching.codeSettings(state) + accessSettings(state) : '') + '</div>'
       + footer(state, button('goHome', esc(t.back), { class: 'btn large' }));
   }
 
@@ -4731,6 +5484,8 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
 
   function confirmWording(confirm) {
     var t = texts.confirm;
+    var own = teaching.confirmWording(confirm);
+    if (own) return own;
     if (confirm.type === 'delete') return { title: t.removeTitle, text: t.removeText, action: t.remove };
     if (confirm.type === 'restore') {
       return { title: t.restoreTitle, text: fill(t.restoreText, { date: confirm.date }), action: t.restore };
@@ -4758,6 +5513,12 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
       + '</div></div></div>';
   }
 
+  var teaching = deckViews({
+    esc: esc, fill: fill, attributes: attributes, button: button, choice: choice, chip: chip, heading: heading, tags: tags, title: title,
+    header: header, footer: footer, tabs: tabs, message: message, settingsButton: settingsButton, storageWarning: storageWarning,
+    errorAttributes: errorAttributes, errorText: errorText, libraryContent: libraryContent,
+  });
+
   function screen(state) {
     if (state.screen === 'settings') return settingsScreen(state);
     if (state.access.status !== 'open') return lockScreen(state);
@@ -4770,6 +5531,10 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
     if (state.screen === 'conflict') return conflictScreen(state);
     if (state.screen === 'request') return requestScreen(state);
     if (state.screen === 'history') return historyScreen(state);
+    if (state.screen === 'deck') return teaching.deckScreen(state);
+    if (state.screen === 'deckPick') return teaching.pickScreen(state);
+    if (state.screen === 'teachers' && review.isAdmin(state)) return teaching.teachersScreen(state);
+    if (state.tab === 'decks' && showsDecks(state)) return teaching.decksScreen(state);
     if (state.tab === 'review' && review.canReview(state)) return reviewScreen(state);
     if (state.tab === 'library') return libraryScreen(state);
     return store.isFirstVisit(state) ? welcome(state) : myCards(state);
@@ -4781,7 +5546,7 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
       + (state.confirm ? dialog(state.confirm) : '');
   }
 
-  return { similarNotice: similarNotice, render: render, livePreview: livePreview, libraryResults: libraryResults };
+  return { similarNotice: similarNotice, render: render, livePreview: livePreview, results: results };
 });
 
 // Seul module qui touche au navigateur : événements, sauvegarde, partage et fichiers.
@@ -4807,6 +5572,13 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
   var review = window.AtelierReview;
   var batch = window.AtelierBatch;
   var merge = window.AtelierMerge;
+  var decks = window.AtelierDecks;
+  var teacher = window.AtelierTeacher;
+  // Dernière copie des decks, et le code enseignant tapé sur cet appareil.
+  var DECKS_KEY = 'atelier-bridgitte-decks';
+  var TEACHER_KEY = 'atelier-bridgitte-enseignant';
+  // Écrits à la main et gardés quand l'écran se redessine.
+  var TYPED = ['theme-name', 'teacher-code', 'teacher-name'];
   var deviceIsDark = window.matchMedia('(prefers-color-scheme: dark)');
 
   var app = document.getElementById('app');
@@ -4824,6 +5596,13 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
   var restorations = new Map();
   // Copies en ligne déjà lues pour l'historique, par version.
   var contents = new Map();
+  // { id, key, publicKey } de l'enseignant. Comme `session`, jamais dans l'état.
+  var teacherSession = null;
+  // Un seul envoi de decks à la fois ; `decksTries` : lectures faites depuis le dernier enregistrement.
+  var decksBusy = false;
+  var decksTries = 0;
+  // Codes et prénoms partis sans nouvelles : un renvoi reprend la même demande.
+  var attempts = new Map();
   var HISTORY_STEP = 10;
   var POLL_DELAY = 5000;
   var POLL_TRIES = 36;
@@ -4892,6 +5671,7 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
   function screenKey(value) {
     if (value.screen === 'edit') return 'edit-' + value.editing.id + '-' + value.editing.step;
     if (value.access.status !== 'open' && value.screen !== 'settings') return 'access';
+    if (value.screen === 'deck') return 'deck-' + value.teaching.shown;
     if (value.screen === 'home' && value.tab !== 'mine') return value.tab;
     if (value.screen === 'home') return store.isFirstVisit(value) ? 'welcome' : 'home';
     return value.screen;
@@ -4939,8 +5719,7 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
     var scroll = window.scrollY;
     var opened = Array.prototype.map.call(app.querySelectorAll('details[data-keep][open]'),
       function (details) { return details.dataset.keep; });
-    var themeInput = app.querySelector('#theme-name');
-    var typed = themeInput ? themeInput.value : '';
+    var typed = TYPED.map(function (id) { return (document.getElementById(id) || { value: '' }).value; });
 
     app.innerHTML = views.render(state);
 
@@ -4953,8 +5732,10 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
       var details = app.querySelector('details[data-keep="' + name + '"]');
       if (details) details.open = true;
     });
-    var input = app.querySelector('#theme-name');
-    if (input) input.value = typed;
+    TYPED.forEach(function (id, index) {
+      var input = document.getElementById(id);
+      if (input) input.value = typed[index];
+    });
     window.scrollTo(0, scroll);
 
     if (state.confirm) {
@@ -5013,6 +5794,7 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
       loadLibrary();
       refreshAnswers();
       loadReview();
+      loadDecks();
     });
   }
 
@@ -5391,6 +6173,262 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
     }).catch(function () { quietly(store.update(state, { type: 'historyChanged', changes: { status: 'failed' } })); });
   }
 
+  // ------------------------------------------------- decks et enseignants
+
+  function setTeaching(changes) { quietly(decks.setTeaching(state, changes)); }
+
+  function useDecks(text, fresh) {
+    var found = text ? window.AtelierDeckRules.parse(text) : { teachers: [], decks: [] };
+    if (!found) return;
+    quietly(decks.receive(state, found, fresh));
+    if (!review.isAdmin(state)) return;
+    Promise.all(found.teachers.map(function (one) { return teacher.showName(one.nom, session.key); })).then(function (names) {
+      setTeaching({ names: Object.fromEntries(names.map(function (name, index) { return [found.teachers[index].id, name]; })) });
+    });
+  }
+
+  function publicKeyOf(id) {
+    var found = state.teaching.teachers.find(function (one) { return one.id === id; });
+    return found ? JSON.stringify(found.clePublique) : null;
+  }
+
+  // Relit les decks et les fiches ensemble. Une erreur n'efface rien.
+  function refreshDecks() {
+    return Promise.all([remote().decks(), refreshLibrary()]).then(function (results) {
+      write(DECKS_KEY, results[0]);
+      useDecks(results[0], true);
+      if (teacherSession && publicKeyOf(teacherSession.id) !== teacherSession.publicKey) leaveTeacher(texts.teachers.changed);
+    });
+  }
+
+  function loadDecks() {
+    var kept = read(DECKS_KEY);
+    if (kept) useDecks(kept, false);
+    refreshDecks().catch(function () { /* la copie gardée suffit */ }).then(function () {
+      var code = read(TEACHER_KEY);
+      return code && enterTeacher(code, false);
+    }).then(runDecks);
+  }
+
+  // `error` : pourquoi le code ne marche plus, ou null si la personne l'oublie d'elle-même.
+  function leaveTeacher(error) {
+    write(TEACHER_KEY, null);
+    teacherSession = null;
+    quietly(decks.setTeaching(state, { me: null, code: { checking: false, error: error } }));
+    if (error) dispatch({ type: 'notifyProblem', message: error });
+  }
+
+  // `typed` : le code vient d'être écrit ; sinon, c'est celui que l'appareil a retenu.
+  function enterTeacher(code, typed) {
+    function refuse(error) {
+      setTeaching({ code: { checking: false, error: error } });
+      if (typed) focusError();
+    }
+    if (!access.normalizeCode(code)) {
+      refuse(texts.teachers.empty);
+      return Promise.resolve();
+    }
+    setTeaching({ code: { checking: true, error: null } });
+    // Un code tout neuf n'est pas forcément dans la copie gardée.
+    return (typed ? refreshDecks().catch(function () { /* on essaie avec ce qu'on a */ }) : Promise.resolve()).then(function () {
+      return teacher.open(code, state.teaching.teachers);
+    }).then(function (opened) {
+      if (opened === null) {
+        if (typed) refuse(state.teaching.status === 'ready' ? texts.teachers.wrong : texts.teachers.unread);
+        else if (state.teaching.status === 'ready') leaveTeacher(texts.teachers.changed);
+        else setTeaching({ code: { checking: false, error: null } });
+        return;
+      }
+      teacherSession = { id: opened.id, key: opened.key, publicKey: publicKeyOf(opened.id) };
+      if (typed) write(TEACHER_KEY, code);
+      setTeaching({ me: opened.id, code: { checking: false, error: null } });
+      if (typed) dispatch({ type: 'notifySuccess', message: texts.teachers.welcome });
+    });
+  }
+
+  function sendDeck(deck) {
+    var signed = decks.content(deck);
+    return access.sign(teacherSession.key, signed).then(function (proof) {
+      return submit(deck.demande, { type: 'deck', date: deck.date, contenu: signed, preuve: proof }, 'Deck');
+    }).then(function (result) {
+      quietly(decks.markSent(state, deck.id, result.number || null));
+      if (result.answer) tellDeck(deck, result.answer);
+    });
+  }
+
+  function tellDeck(deck, answer) {
+    if (answer.status === 'pending') return;
+    commit(decks.applyAnswer(state, deck.id, answer));
+    var accepted = answer.status === 'accepted';
+    dispatch({
+      type: accepted ? 'notifySuccess' : 'notifyProblem',
+      message: accepted ? (deck.supprime ? texts.decks.removed : texts.decks.saved) : answer.reply || texts.proposals.failed,
+    });
+  }
+
+  // Envoie les decks prêts, puis suit leur réponse et leur publication.
+  function runDecks() {
+    decksTries = 0;
+    if (decksBusy) return;
+    decksBusy = true;
+    decksRound().then(function () { decksBusy = false; }, function (error) {
+      decksBusy = false;
+      if (session && decks.toSend(state).length > 0) dispatch({ type: 'notifyProblem', message: problem(error) + ' ' + texts.decks.left });
+    });
+  }
+
+  function decksRound() {
+    if (!session || !teacherSession) return Promise.resolve();
+    return oneByOne(decks.toSend(state), sendDeck).then(function () {
+      return oneByOne(decks.pending(state), function (deck) {
+        return remote().read(deck.number).then(function (answer) { tellDeck(deck, answer); });
+      });
+    }).then(function () {
+      if (decks.accepted(state).length > 0) return refreshDecks();
+    }).then(function () {
+      var left = decks.toSend(state).length + decks.pending(state).length + decks.accepted(state).length;
+      if (left === 0 || decksTries >= POLL_TRIES) return;
+      decksTries += 1;
+      return wait().then(decksRound);
+    });
+  }
+
+  function saveDeck() {
+    commit(decks.save(state, { id: newId(), date: today() }));
+    if (Object.keys(state.errors).length > 0) focusError();
+    if (decks.toSend(state).length === 0) return;
+    dispatch({ type: 'notifySuccess', message: texts.decks.sending });
+    runDecks();
+  }
+
+  // Demande de l'administrateur : vrai si elle est appliquée. `isOnline` : la copie en ligne en tient compte.
+  function manage(key, prepare, title, isOnline) {
+    if (state.teaching.busy || !session) return Promise.resolve(false);
+    setTeaching({ busy: true });
+    return Promise.resolve(attempts.get(key) || prepare()).then(function (attempt) {
+      attempts.set(key, attempt);
+      return post(attempt.id, Object.assign({ date: attempt.date }, attempt.content), title);
+    }).then(function (follow) { return follow(); }).then(function (result) {
+      setTeaching({ busy: false });
+      if (result.status === 'pending') {
+        dispatch({ type: 'notifyProblem', message: texts.review.slow });
+        return false;
+      }
+      var attempt = attempts.get(key);
+      attempts.delete(key);
+      if (result.status !== 'accepted') {
+        dispatch({ type: 'notifyProblem', message: result.reply || texts.proposals.failed });
+        return false;
+      }
+      followDecks(isOnline, POLL_TRIES);
+      return attempt;
+    }).catch(function (error) {
+      setTeaching({ busy: false });
+      dispatch({ type: 'notifyProblem', message: problem(error) });
+      return false;
+    });
+  }
+
+  function followDecks(isOnline, tries) {
+    if (!session) return;
+    refreshDecks().catch(function () { /* au prochain essai */ }).then(function () {
+      if (!isOnline() && tries > 1) wait().then(function () { followDecks(isOnline, tries - 1); });
+    });
+  }
+
+  function attempt(content, more) { return Object.assign({ id: newId(), date: today(), content: content }, more); }
+
+  // Nouvel enseignant (`id` null) ou nouveau code pour quelqu'un.
+  function giveCode(id, name) {
+    var mark;
+    return manage((id || 'nouveau') + ':' + name, function () {
+      var code = teacher.draw(window.AtelierWords);
+      return Promise.all([teacher.create(code), id ? null : teacher.hideName(name, session.key)]).then(function (made) {
+        var record = Object.assign({ id: id || newId() }, made[0], made[1] ? { nom: made[1] } : {});
+        return attempt({ type: 'enseignant', enseignant: record }, { code: code });
+      });
+    }, 'Enseignant', function () { return state.teaching.teachers.some(function (one) { return one.marque === mark; }); }).then(function (done) {
+      if (!done) return false;
+      mark = done.content.enseignant.marque;
+      setTeaching({ issued: { name: name, code: done.code } });
+      window.scrollTo(0, 0);
+      return true;
+    });
+  }
+
+  function saveTeacher() {
+    var input = app.querySelector('#teacher-name');
+    var name = input.value.trim();
+    var id = state.teaching.renaming;
+    if (name === '') {
+      dispatch({ type: 'setErrors', errors: { teacherName: texts.teachers.nameNeeded } });
+      focusError();
+      return;
+    }
+    dispatch({ type: 'setErrors', errors: {} });
+    function clear() {
+      var box = app.querySelector('#teacher-name');
+      if (box) box.value = '';
+    }
+    if (!id) {
+      giveCode(null, name).then(function (done) { if (done) clear(); });
+      return;
+    }
+    manage('prenom:' + id + ':' + name, function () {
+      return teacher.hideName(name, session.key).then(function (hidden) { return attempt({ type: 'enseignant', enseignant: { id: id, nom: hidden } }); });
+    }, 'Enseignant', function () { return state.teaching.names[id] === name; }).then(function (done) {
+      if (!done) return;
+      clear();
+      setTeaching({ renaming: null });
+      dispatch({ type: 'notifySuccess', message: texts.teachers.renamed });
+    });
+  }
+
+  function removeOnline(type, field, id, done) {
+    var content = { type: type };
+    content[field] = id;
+    var list = field === 'deck' ? 'online' : 'teachers';
+    manage(type + ':' + id, function () { return attempt(content); }, field === 'deck' ? 'Deck' : 'Enseignant', function () {
+      return !state.teaching[list].some(function (one) { return one.id === id; });
+    }).then(function (applied) { if (applied) dispatch({ type: 'notifySuccess', message: done }); });
+  }
+
+  // Confirmations des decks et des enseignants. Faux si `asked` est autre chose.
+  function confirmTeaching(asked) {
+    if (['deck', 'teacher', 'teacherCode'].indexOf(asked.type) < 0) return false;
+    dispatch({ type: 'cancel' });
+    if (asked.type === 'teacherCode') giveCode(asked.id, asked.nom);
+    else if (asked.type === 'teacher') removeOnline('retrait-enseignant', 'enseignant', asked.id, texts.teachers.removed);
+    else if (!asked.mine) removeOnline('retrait-deck', 'deck', asked.id, texts.decks.removed);
+    else {
+      commit(decks.erase(state, asked.id, { id: newId(), date: today() }));
+      runDecks();
+    }
+    return true;
+  }
+
+  function askTeacher(type) {
+    return function (data) {
+      dispatch({ type: 'ask', confirm: { type: type, id: data.id, nom: state.teaching.names[data.id] || texts.teachers.unreadable } });
+    };
+  }
+
+  function focusOn(selector) {
+    var target = app.querySelector(selector);
+    if (target) target.focus();
+  }
+
+  function copyCode() {
+    function failed() { dispatch({ type: 'notifyProblem', message: texts.teachers.notCopied }); }
+    if (!window.navigator.clipboard) {
+      failed();
+      return;
+    }
+    window.navigator.clipboard.writeText(state.teaching.issued.code).then(function () {
+      dispatch({ type: 'notifySuccess', message: texts.teachers.copied });
+    }, failed);
+  }
+
   // ----------------------------------------------------------------- envoi
 
   function today() {
@@ -5505,12 +6543,15 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
     forgetCode: function () {
       write(CODE_KEY, null);
       session = null;
+      teacherSession = null;
+      setTeaching({ me: null, names: {}, issued: null });
       dispatch({ type: 'accessRefused' });
     },
     setTab: function (data) {
       dispatch({ type: 'setTab', tab: data.tab });
       if (data.tab === 'mine') refreshAnswers();
       if (data.tab === 'review') loadReview();
+      if (data.tab === 'decks') refreshDecks().catch(function () { /* on garde ce qu'on a */ }).then(runDecks);
     },
     loadReview: loadReview,
     showRequest: function (data) {
@@ -5528,8 +6569,56 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
     moreHistory: function () { loadHistory(state.history.versions.length + HISTORY_STEP); },
     askRestore: function (data) { dispatch({ type: 'askRestore', version: data.version, date: data.date }); },
     downloadBase: downloadBase,
+    newDeck: function () {
+      commit(decks.create(state, newId()));
+      focusOn('#deck-name');
+    },
+    openDeck: function (data) { commit(decks.open(state, data.id)); },
+    copyDeck: function (data) {
+      commit(decks.copy(state, data.id, newId()));
+      focusOn('#deck-name');
+    },
+    closeDeck: function () { commit(decks.close(state)); },
+    saveDeck: saveDeck,
+    resendDecks: runDecks,
+    settleDeck: function (data) { commit(decks.settleConflict(state, data.side)); },
+    askDeckRemoval: function (data) {
+      var deck = decks.find(state, data.id);
+      if (deck) dispatch({ type: 'ask', confirm: { type: 'deck', id: deck.id, nom: deck.nom.trim() || texts.decks.unnamed, mine: decks.isMine(state, deck) } });
+    },
+    moveCard: function (data) {
+      var place = decks.cardIds(state, decks.find(state, state.teaching.shown)).indexOf(data.id) + 1;
+      commit(decks.move(state, data.id, place + Number(data.step)));
+      // Arrivée au bout, le bouton ne répond plus : on reste sur la même fiche.
+      if (!document.activeElement || document.activeElement.dataset.id !== data.id) focusOn('[data-action="placeCard"][data-id="' + data.id + '"]');
+    },
+    removeCard: function (data) { commit(decks.remove(state, data.id)); },
+    pickCard: function (data) {
+      var deck = decks.find(state, state.teaching.shown);
+      commit(deck && deck.fiches.indexOf(data.id) >= 0 ? decks.remove(state, data.id) : decks.add(state, [data.id]));
+    },
+    addAllCards: function () {
+      commit(decks.add(state, library.search(state.library.cards, state.library).map(function (card) { return card.id; })));
+    },
+    enterTeacher: function () { enterTeacher(app.querySelector('#teacher-code').value, true); },
+    forgetTeacher: function () { leaveTeacher(null); },
+    openTeachers: function () {
+      dispatch({ type: 'openTeachers' });
+      refreshDecks().catch(function () { /* on garde ce qu'on a */ });
+    },
+    saveTeacher: saveTeacher,
+    renameTeacher: function (data) {
+      setTeaching({ renaming: data.id });
+      focusOn('#teacher-name');
+    },
+    stopRenaming: function () { setTeaching({ renaming: null }); },
+    askNewCode: askTeacher('teacherCode'),
+    askTeacherRemoval: askTeacher('teacher'),
+    copyCode: copyCode,
+    codeNoted: function () { setTeaching({ issued: null }); },
     confirm: function () {
       var asked = state.confirm;
+      if (confirmTeaching(asked)) return;
       if (asked.type !== 'restore' && !asked.online) {
         dispatch({ type: 'confirm' });
         return;
@@ -5581,7 +6670,7 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
     },
     closeCard: function () {
       var id = state.library.shown;
-      dispatch({ type: 'goHome' });
+      dispatch({ type: 'closeCard' });
       window.scrollTo(0, listScroll);
       var button = Array.prototype.find.call(app.querySelectorAll('[data-action="showCard"]'),
         function (other) { return other.dataset.id === id; });
@@ -5591,7 +6680,8 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
     share: share,
     download: download,
   };
-  ['goHome', 'openSettings', 'previous', 'finish', 'cancel', 'undoBid', 'undoPlay', 'seatsChecked', 'openThemes', 'closeThemes']
+  ['goHome', 'openSettings', 'previous', 'finish', 'cancel', 'undoBid', 'undoPlay', 'seatsChecked', 'openThemes', 'closeThemes',
+    'pickCards', 'donePicking']
     .forEach(function (type) {
       clicks[type] = function () { dispatch({ type: type }); };
     });
@@ -5617,7 +6707,13 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
     var action = target.dataset.action;
     if (action === 'filterLibrary') {
       state = store.update(state, { type: action, field: target.dataset.field, value: target.value });
-      app.querySelector('[data-results]').innerHTML = views.libraryResults(state);
+      app.querySelector('[data-results]').innerHTML = views.results(state);
+      return;
+    }
+    if (action === 'renameDeck') {
+      state = decks.rename(state, target.value);
+      clearError('deckName');
+      if (!save()) draw(state);
       return;
     }
     if (action === 'setWord') {
@@ -5649,12 +6745,21 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
     if (!save()) draw(state);
   });
 
+  // Une place tapée ne compte qu'une fois la saisie terminée.
+  app.addEventListener('change', function (event) {
+    if (event.target.dataset.action !== 'placeCard') return;
+    var place = event.target.value.trim();
+    commit(decks.move(state, event.target.dataset.id, /^\d+$/.test(place) ? Number(place) : NaN));
+  });
+
   document.addEventListener('keydown', function (event) {
     if (event.key === 'Escape' && state.confirm) dispatch({ type: 'cancel' });
     if (event.key !== 'Enter' || event.isComposing) return;
     if (event.target.id === 'code') clicks.enterCode();
     if (event.target.id === 'author' && state.screen === 'home') clicks.newCard();
     if (event.target.id === 'theme-name') clicks.proposeTheme();
+    if (event.target.id === 'teacher-code') clicks.enterTeacher();
+    if (event.target.id === 'teacher-name') clicks.saveTeacher();
   });
 
   filePicker.addEventListener('change', function () {
