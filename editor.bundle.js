@@ -866,16 +866,20 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
       saveName: 'Enregistrer',
       busy: 'Un instant, je m’en occupe…',
       issued: 'Voici le code de {name} :',
-      issuedHelp: 'Note-le et donne-le-lui : il ne sera plus jamais montré. Il marchera dans une minute environ.',
+      issuedHelp: 'Donne-le-lui. Il marchera dans une minute environ. Tu pourras le revoir ici.',
       copy: 'Copier',
       copied: 'Le code est copié.',
       notCopied: 'Je n’ai pas pu le copier : recopie-le à la main.',
-      noted: 'C’est noté',
+      noted: 'C’est bon',
       none: 'Pas encore d’enseignant.',
       unreadable: 'Prénom à réécrire',
       noDeck: 'Aucun deck',
       oneDeck: '1 deck',
       manyDecks: '{n} decks',
+      showCode: 'Voir le code',
+      hideCode: 'Cacher le code',
+      close: 'Fermer',
+      noCode: 'Son code ne peut pas être montré. Donne-lui-en un nouveau pour pouvoir le revoir.',
       newCode: 'Nouveau code',
       changeName: 'Changer le prénom',
       remove: 'Retirer',
@@ -1629,7 +1633,9 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
       id: raw.id, marque: raw.marque, clePublique: { kty: 'EC', crv: 'P-256', x: raw.clePublique.x, y: raw.clePublique.y },
       iv: raw.iv, donnees: raw.donnees,
     };
-    if (isSecret(raw.nom)) teacher.nom = { iv: raw.nom.iv, donnees: raw.nom.donnees };
+    ['nom', 'code'].forEach(function (field) {
+      if (isSecret(raw[field])) teacher[field] = { iv: raw[field].iv, donnees: raw[field].donnees };
+    });
     return teacher;
   }
 
@@ -1724,10 +1730,10 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
       // Decks commencés ou en route sur cet appareil (voir decks.js).
       decks: [],
       // `me` : identifiant de l'enseignant qui a tapé son code ; `names` : prénoms, pour l'administrateur ;
-      // `issued` : { name, code } d'un code tout neuf. Rien de tout cela n'est sauvegardé.
+      // `issued` : { name, code } d'un code tout neuf ; `revealed` : { id, code } du code regardé. Rien de tout cela n'est sauvegardé.
       teaching: {
         status: 'idle', teachers: [], online: [], me: null, code: { checking: false, error: null }, shown: null,
-        names: {}, busy: false, issued: null, renaming: null,
+        names: {}, busy: false, issued: null, renaming: null, revealed: null,
       },
     };
   }
@@ -2276,7 +2282,7 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
       } });
     },
     openSettings: function (state) { return assign(goHome(state), { screen: 'settings' }); },
-    openTeachers: function (state) { return assign(state, { screen: 'teachers', errors: {} }); },
+    openTeachers: function (state) { return assign(state, { screen: 'teachers', errors: {}, teaching: assign(state.teaching, { revealed: null }) }); },
     pickCards: function (state) { return assign(state, { screen: 'deckPick', errors: {} }); },
     donePicking: function (state) { return assign(state, { screen: 'deck' }); },
     ask: function (state, action) { return assign(state, { confirm: action.confirm }); },
@@ -2731,9 +2737,9 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
 });
 
 // Code enseignant : 6 mots qui déchiffrent la clé de signature d'une personne. Aucun accès au navigateur.
-// En ligne, un enseignant : { id, marque, clePublique, iv, donnees, nom }.
+// En ligne, un enseignant : { id, marque, clePublique, iv, donnees, nom, code }.
 //   marque : tirée du code, elle retrouve l'enseignant ; iv, donnees : sa clé de signature, chiffrée par le code ;
-//   nom : { iv, donnees }, son prénom, que seul le niveau 3 déchiffre.
+//   nom, code : { iv, donnees }, son prénom et son code, que seul le niveau 3 déchiffre. `code` manque aux plus anciens.
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) {
     module.exports = factory(globalThis.crypto, require('./access.js'));
@@ -2809,22 +2815,22 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
     });
   }
 
-  // Clé des prénoms, tirée de la clé de signature du niveau 3 : elle ne change pas avec le token.
-  function nameKey(adminKey) {
+  // Clé des prénoms et des codes, tirée de la clé de signature du niveau 3 : elle ne change pas avec le token.
+  function adminSecret(adminKey) {
     return crypto.subtle.digest('SHA-256', bytes('prenoms:' + adminKey.d)).then(aesKey);
   }
 
-  function hideName(name, adminKey) {
-    return nameKey(adminKey).then(function (key) { return encrypt(key, name); });
+  function hide(text, adminKey) {
+    return adminSecret(adminKey).then(function (key) { return encrypt(key, text); });
   }
 
-  // Le prénom, ou '' s'il est illisible (le code de niveau 3 a changé).
-  function showName(secret, adminKey) {
-    return nameKey(adminKey).then(function (key) { return decrypt(key, secret); })
-      .then(function (name) { return typeof name === 'string' ? name : ''; }).catch(function () { return ''; });
+  // Le texte, ou '' s'il est illisible (le code de niveau 3 a changé).
+  function show(secret, adminKey) {
+    return adminSecret(adminKey).then(function (key) { return decrypt(key, secret); })
+      .then(function (text) { return typeof text === 'string' ? text : ''; }).catch(function () { return ''; });
   }
 
-  return { draw: draw, create: create, open: open, hideName: hideName, showName: showName };
+  return { draw: draw, create: create, open: open, hide: hide, show: show };
 });
 
 // Fiches de Bridgitte : lecture de la copie en ligne et recherche (logique pure).
@@ -4210,7 +4216,7 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
 
     function issuedNotice(issued) {
       return '<section class="bloc rappel" role="status"><p>' + h.esc(h.fill(w.issued, { name: issued.name })) + '</p><p class="code">' + h.esc(issued.code)
-        + '</p><p>' + h.esc(w.issuedHelp) + '</p><div class="gestes">' + h.button('copyCode', h.esc(w.copy), { class: 'btn petit' })
+        + '</p><p>' + h.esc(w.issuedHelp) + '</p><div class="gestes">' + h.button('copyCode', h.esc(w.copy), { class: 'btn petit', 'data-code': issued.code })
         + h.button('codeNoted', h.esc(w.noted), { class: 'btn petit' }) + '</div></section>';
     }
 
@@ -4231,10 +4237,14 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
         + (s.teachers.length === 0 ? '<p class="aide">' + h.esc(w.none) + '</p>' : '<ul class="liste">' + s.teachers.slice().sort(function (a, b) {
           return nameOf(a).localeCompare(nameOf(b), 'fr');
         }).map(function (teacher) {
+          var shown = s.revealed && s.revealed.id === teacher.id ? s.revealed : null;
           var n = s.online.filter(function (deck) { return deck.enseignant === teacher.id; }).length;
           return '<li class="fiche"><p class="enonce">' + h.esc(nameOf(teacher)) + '</p><p class="aide">'
-            + h.esc(n === 0 ? w.noDeck : n === 1 ? w.oneDeck : h.fill(w.manyDecks, { n: n })) + '</p><div class="gestes">'
-            + tool('askNewCode', w.newCode, teacher, 'petit') + tool('renameTeacher', w.changeName, teacher, 'lien')
+            + h.esc(n === 0 ? w.noDeck : n === 1 ? w.oneDeck : h.fill(w.manyDecks, { n: n })) + '</p>'
+            + (shown ? '<div role="status">' + (shown.code ? '<p class="code">' + h.esc(shown.code) + '</p>' : '<p class="aide">' + h.esc(w.noCode) + '</p>') + '</div>' : '')
+            + '<div class="gestes">' + tool(shown ? 'hideCode' : 'showCode', shown ? (shown.code ? w.hideCode : w.close) : w.showCode, teacher, 'petit')
+            + (shown && shown.code ? h.button('copyCode', h.esc(w.copy), { class: 'btn petit', 'data-code': shown.code }) : '')
+            + tool('askNewCode', w.newCode, teacher, 'lien') + tool('renameTeacher', w.changeName, teacher, 'lien')
             + tool('askTeacherRemoval', w.remove, teacher, 'lien') + '</div></li>';
         }).join('') + '</ul>') + '</div>' + h.footer(state, h.button('openSettings', h.esc(texts.settings.back), { class: 'btn large' }));
     }
@@ -6182,7 +6192,7 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
     if (!found) return;
     quietly(decks.receive(state, found, fresh));
     if (!review.isAdmin(state)) return;
-    Promise.all(found.teachers.map(function (one) { return teacher.showName(one.nom, session.key); })).then(function (names) {
+    Promise.all(found.teachers.map(function (one) { return teacher.show(one.nom, session.key); })).then(function (names) {
       setTeaching({ names: Object.fromEntries(names.map(function (name, index) { return [found.teachers[index].id, name]; })) });
     });
   }
@@ -6343,14 +6353,14 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
     var mark;
     return manage((id || 'nouveau') + ':' + name, function () {
       var code = teacher.draw(window.AtelierWords);
-      return Promise.all([teacher.create(code), id ? null : teacher.hideName(name, session.key)]).then(function (made) {
-        var record = Object.assign({ id: id || newId() }, made[0], made[1] ? { nom: made[1] } : {});
+      return Promise.all([teacher.create(code), teacher.hide(code, session.key), id ? null : teacher.hide(name, session.key)]).then(function (made) {
+        var record = Object.assign({ id: id || newId() }, made[0], { code: made[1] }, made[2] ? { nom: made[2] } : {});
         return attempt({ type: 'enseignant', enseignant: record }, { code: code });
       });
     }, 'Enseignant', function () { return state.teaching.teachers.some(function (one) { return one.marque === mark; }); }).then(function (done) {
       if (!done) return false;
       mark = done.content.enseignant.marque;
-      setTeaching({ issued: { name: name, code: done.code } });
+      setTeaching({ issued: { name: name, code: done.code }, revealed: null });
       window.scrollTo(0, 0);
       return true;
     });
@@ -6375,7 +6385,7 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
       return;
     }
     manage('prenom:' + id + ':' + name, function () {
-      return teacher.hideName(name, session.key).then(function (hidden) { return attempt({ type: 'enseignant', enseignant: { id: id, nom: hidden } }); });
+      return teacher.hide(name, session.key).then(function (hidden) { return attempt({ type: 'enseignant', enseignant: { id: id, nom: hidden } }); });
     }, 'Enseignant', function () { return state.teaching.names[id] === name; }).then(function (done) {
       if (!done) return;
       clear();
@@ -6418,13 +6428,23 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
     if (target) target.focus();
   }
 
-  function copyCode() {
+  // Montre le code d'un enseignant dans sa ligne ; '' s'il n'a pas été gardé ou n'est plus lisible.
+  function showCode(id) {
+    var found = state.teaching.teachers.find(function (one) { return one.id === id; });
+    if (!found || !session) return;
+    teacher.show(found.code, session.key).then(function (code) {
+      setTeaching({ revealed: { id: id, code: code } });
+      focusOn('[data-action="hideCode"]');
+    });
+  }
+
+  function copyCode(data) {
     function failed() { dispatch({ type: 'notifyProblem', message: texts.teachers.notCopied }); }
     if (!window.navigator.clipboard) {
       failed();
       return;
     }
-    window.navigator.clipboard.writeText(state.teaching.issued.code).then(function () {
+    window.navigator.clipboard.writeText(data.code).then(function () {
       dispatch({ type: 'notifySuccess', message: texts.teachers.copied });
     }, failed);
   }
@@ -6544,7 +6564,7 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
       write(CODE_KEY, null);
       session = null;
       teacherSession = null;
-      setTeaching({ me: null, names: {}, issued: null });
+      setTeaching({ me: null, names: {}, issued: null, revealed: null });
       dispatch({ type: 'accessRefused' });
     },
     setTab: function (data) {
@@ -6614,6 +6634,11 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
     stopRenaming: function () { setTeaching({ renaming: null }); },
     askNewCode: askTeacher('teacherCode'),
     askTeacherRemoval: askTeacher('teacher'),
+    showCode: function (data) { showCode(data.id); },
+    hideCode: function (data) {
+      setTeaching({ revealed: null });
+      focusOn('[data-action="showCode"][data-id="' + data.id + '"]');
+    },
     copyCode: copyCode,
     codeNoted: function () { setTeaching({ issued: null }); },
     confirm: function () {
