@@ -649,6 +649,29 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
       similar: 'Une fiche de Bridgitte ressemble à la tienne :',
       similarAnswer: 'Sa bonne réponse :',
     },
+    check: {
+      ask: 'Faire vérifier',
+      doubt: 'J’ai un doute',
+      title: 'Faire vérifier cette fiche',
+      newHelp: 'Elle attendra dans « À valider ». Quelqu’un avec un code de niveau 2 ou 3 pourra l’accepter ou la refuser. Elle n’entre pas dans Bridgitte avant.',
+      changeHelp: 'Elle attendra dans « À valider ». Quelqu’un avec un code de niveau 3 pourra répondre. D’ici là, Bridgitte garde la version actuelle.',
+      mine: 'C’est ta version modifiée qui sera vérifiée.',
+      what: 'Ce que tu te demandes',
+      example: 'Par exemple : est-ce vrai aussi avec une majeure 5e ?',
+      send: 'Demander',
+      resend: 'Renvoyer la demande',
+      withdraw: 'Retirer la demande',
+      waiting: 'Quelqu’un doit encore répondre au sujet de cette fiche : regarde « Mes fiches ».',
+      sent: 'C’est demandé. Tu verras la réponse dans « Mes fiches ».',
+      steps: { toSend: 'Pas encore partie', pending: 'En vérification', modified: 'Modifiée depuis', accepted: 'Vérifiée', refused: 'À corriger' },
+      hint: 'Un doute sur une fiche ? « Faire vérifier », sous la fiche, demande d’abord l’avis des autres.',
+      chip: 'À vérifier',
+      question: 'Le doute : {text}',
+      nothing: 'La fiche n’est pas modifiée : dis seulement si elle est bonne. Si elle est à corriger, écris pourquoi.',
+      moved: 'La fiche de Bridgitte a changé depuis cette demande : elle ne peut plus être validée ainsi.',
+      good: 'Elle est bonne',
+      bad: 'À corriger',
+    },
     admin: {
       send: 'Enregistrer dans Bridgitte',
       readyOne: '1 modification prête.',
@@ -1452,7 +1475,7 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
       storageAvailable: true, send: null, appearance: 'device',
       // `status` : checking, locked, closed (aucun code publié) ou open. Jamais sauvegardé avec les fiches.
       access: options.access || { status: 'open', level: null, error: null, typed: '' },
-      tab: 'mine', removal: null, sending: null, askAuthor: false,
+      tab: 'mine', removal: null, check: null, sending: null, askAuthor: false,
       library: { status: 'loading', themes: [], cards: [], query: '', theme: '', level: 0, shown: null },
       // Propositions à relire. `busy` : une réponse est en cours. `shown` : numéro de la demande ouverte.
       // `returned` : raisons des réponses rendues, par numéro ; `sending` : { n, total } pendant l'envoi.
@@ -1591,6 +1614,7 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
       reason: String(raw.reason || ''), reply: String(raw.reply || ''),
     };
     if (typeof raw.lot === 'string') proposal.lot = raw.lot;
+    if (raw.check === true) Object.assign(proposal, { check: true, doubt: String(raw.doubt || '') });
     ['fiche', 'origine', 'sent'].forEach(function (field) {
       var card = raw[field] === undefined ? null : toCard(raw[field]);
       if (card) proposal[field] = rules.normalizeFlashcard(card);
@@ -2428,9 +2452,10 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
 });
 
 // Propositions envoyées à l'administrateur : nouvelle fiche, changement ou suppression (logique pure).
-// Une proposition : { id, kind, cardId, question, fiche, origine, sent, reason, date, status, number, reply }.
+// Une proposition : { id, kind, cardId, question, fiche, origine, sent, reason, date, status, number, reply, check, doubt }.
 //   kind : ajout, changement, suppression ; status : toSend, pending, accepted, refused ;
-//   fiche : ce qu'on propose ; sent : ce qui est vraiment parti ; number : numéro de la demande, une fois créée.
+//   fiche : ce qu'on propose ; sent : ce qui est vraiment parti ; number : numéro de la demande, une fois créée ;
+//   check : l'administrateur demande l'avis des autres avant de publier ; doubt : ce qu'il leur demande.
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) {
     module.exports = factory(require('./content-rules.js'), require('./texts.js'), require('./store.js'),
@@ -2454,6 +2479,11 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
 
   function isWaiting(proposal) {
     return proposal.status === 'toSend' || proposal.status === 'pending';
+  }
+
+  // L'administrateur attend l'avis de quelqu'un d'autre : rien ne part directement pendant ce temps.
+  function isChecking(proposal) {
+    return Boolean(proposal && proposal.check && isWaiting(proposal));
   }
 
   // Partie avec d'autres : elle ne se modifie ni ne se retire seule avant la réponse.
@@ -2495,14 +2525,14 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
   function sendable(state) {
     var ready = state.cards.filter(function (card) {
       return store.cardStatus(card).complete && ['new', 'toSend', 'modified'].indexOf(cardStep(state, card)) >= 0
-        && !isLocked(ofCard(state, card.id));
+        && !isLocked(ofCard(state, card.id)) && !isChecking(ofCard(state, card.id));
     });
     return {
       cards: ready.filter(function (card) { return !isUnchanged(state, card); }),
       unchanged: ready.filter(function (card) { return isUnchanged(state, card); }),
       // Suppressions, et propositions dont la fiche n'est plus sur l'appareil.
       others: state.proposals.filter(function (proposal) {
-        return proposal.status === 'toSend' && isOther(state, proposal);
+        return proposal.status === 'toSend' && !proposal.check && isOther(state, proposal);
       }),
     };
   }
@@ -2530,29 +2560,39 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
     });
   }
 
+  // La proposition à enregistrer pour cette fiche : la même demande si elle attend encore, sinon une nouvelle.
+  function proposalFor(state, card, options) {
+    var previous = ofCard(state, card.id);
+    var origin = baseline(state, card);
+    var snapshot = rules.normalizeFlashcard(card);
+    var next = previous && isWaiting(previous)
+      ? Object.assign({}, previous, { question: card.question, fiche: snapshot, status: 'toSend' })
+      : {
+        id: options.newId(), kind: origin ? 'changement' : 'ajout', cardId: card.id, question: card.question,
+        fiche: snapshot, date: options.date, status: 'toSend', number: null,
+      };
+    if (origin) next.origine = rules.normalizeFlashcard(origin);
+    return next;
+  }
+
+  function withProposal(list, proposal) {
+    var index = list.findIndex(function (other) { return other.cardId === proposal.cardId && other.kind !== 'suppression'; });
+    return index < 0 ? list.concat(proposal) : list.map(function (other, i) { return i === index ? proposal : other; });
+  }
+
   // Enregistre ce qui va partir avant tout envoi : une coupure ne perd rien et ne crée pas de doublon.
   function prepare(before, options) {
     var state = withoutNames(before, options.newId);
-    var proposals = state.proposals.slice();
-    sendable(state).cards.forEach(function (card) {
-      var previous = ofCard(state, card.id);
-      var origin = baseline(state, card);
-      var snapshot = rules.normalizeFlashcard(card);
-      var next = previous && isWaiting(previous)
-        ? Object.assign({}, previous, { question: card.question, fiche: snapshot, status: 'toSend' })
-        : {
-          id: options.newId(), kind: origin ? 'changement' : 'ajout', cardId: card.id, question: card.question,
-          fiche: snapshot, date: options.date, status: 'toSend', number: null,
-        };
-      if (origin) next.origine = rules.normalizeFlashcard(origin);
-      if (previous) proposals[proposals.indexOf(previous)] = next;
-      else proposals.push(next);
+    return change(state, {
+      proposals: sendable(state).cards.reduce(function (list, card) {
+        return withProposal(list, proposalFor(state, card, options));
+      }, state.proposals),
     });
-    return change(state, { proposals: proposals });
   }
 
+  // Une demande de vérification part seule, dès qu'elle est faite.
   function toSend(state) {
-    return state.proposals.filter(function (proposal) { return proposal.status === 'toSend'; });
+    return state.proposals.filter(function (proposal) { return proposal.status === 'toSend' && !proposal.check; });
   }
 
   function update(state, id, changes) {
@@ -2617,7 +2657,9 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
     var card = proposal.fiche;
     var content = { id: proposal.id, type: proposal.kind, auteur: state.author.trim(), date: proposal.date };
     // L'administrateur modifie Bridgitte sans autre accord ; GitHub vérifie son niveau.
-    if (state.access.level === 3) content.direct = true;
+    if (state.access.level === 3 && !proposal.check) content.direct = true;
+    if (proposal.check) content.verification = true;
+    if (proposal.check && proposal.doubt) content.doute = proposal.doubt;
     if (proposal.kind === 'suppression') {
       content.origine = proposal.origine;
       content.motif = proposal.reason;
@@ -2643,21 +2685,26 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
     return change(state, { errors: { author: texts.errors.author } });
   }
 
+  // Une copie où il reste quelque chose à envoyer ou en attente : ne pas l'écraser.
+  function inProgress(state, own) {
+    return ['accepted', 'refused'].indexOf(cardStep(state, own)) < 0 && !isUnchanged(state, own);
+  }
+
+  // Remplace la copie de cette fiche par la version de Bridgitte, et oublie sa proposition.
+  function withCopy(state, card) {
+    var copy = Object.assign(store.toCard(card), { origine: rules.normalizeFlashcard(card) });
+    return change(state, {
+      cards: state.cards.filter(function (other) { return other.id !== card.id; }).concat(copy),
+      proposals: state.proposals.filter(function (proposal) { return proposal !== ofCard(state, card.id); }),
+    });
+  }
+
   // Reprend la copie en cours, sinon en fait une nouvelle à partir de la version de Bridgitte.
   function startChange(state, card) {
     var refused = withoutAuthor(state);
     if (refused) return refused;
     var own = state.cards.find(function (other) { return other.id === card.id; });
-    var step = own && cardStep(state, own);
-    var keep = own && step !== 'accepted' && step !== 'refused' && !isUnchanged(state, own);
-    var next = state;
-    if (!keep) {
-      var copy = Object.assign(store.toCard(card), { origine: rules.normalizeFlashcard(card) });
-      next = change(state, {
-        cards: state.cards.filter(function (other) { return other.id !== card.id; }).concat(copy),
-        proposals: state.proposals.filter(function (proposal) { return proposal !== ofCard(state, card.id); }),
-      });
-    }
+    var next = own && inProgress(state, own) ? state : withCopy(state, card);
     return store.update(Object.assign({}, next, { tab: 'mine' }), { type: 'editCard', id: card.id });
   }
 
@@ -2680,6 +2727,53 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
         origine: rules.normalizeFlashcard(card), reason: reason, date: options.date, status: 'toSend', number: null,
       }),
     });
+  }
+
+  // --------------------------------------------- vérification (administrateur)
+
+  function official(state, id) {
+    return state.library.cards.find(function (card) { return card.id === id; });
+  }
+
+  // Une fiche de « Mes fiches » : terminée, et ni déjà acceptée, ni déjà en route.
+  function canCheck(state, card) {
+    var proposal = ofCard(state, card.id);
+    if (!store.cardStatus(card).complete || (proposal && proposal.lot && isWaiting(proposal))) return false;
+    return ['new', 'modified', 'refused'].indexOf(cardStep(state, card)) >= 0;
+  }
+
+  // Ouvre la demande. Depuis une fiche de Bridgitte (écran « card »), sa version en ligne, sauf si une copie est en cours.
+  function startCheck(state, id) {
+    var own = state.cards.find(function (card) { return card.id === id; });
+    var mine = Boolean(own) && (!official(state, id) || inProgress(state, own)
+      || (state.screen !== 'card' && cardStep(state, own) === 'refused'));
+    if (!mine && !official(state, id)) return state;
+    var refused = mine ? null : withoutAuthor(state);
+    if (refused) return refused;
+    var proposal = mine && ofCard(state, id);
+    return change(state, {
+      screen: 'check', errors: {}, check: { id: id, mine: mine, doubt: isChecking(proposal) ? proposal.doubt || '' : '' },
+    });
+  }
+
+  function checkedCard(state) {
+    return state.check.mine ? state.cards.find(function (card) { return card.id === state.check.id; })
+      : official(state, state.check.id);
+  }
+
+  function setDoubt(state, doubt) {
+    return change(state, { check: Object.assign({}, state.check, { doubt: doubt }) });
+  }
+
+  // La copie de « Mes fiches » suit la réponse, même pour un simple doute.
+  function submitCheck(before, options) {
+    var card = checkedCard(before);
+    if (!card) return change(before, { screen: 'home', tab: 'mine' });
+    var index = before.cards.indexOf(card);
+    var state = before.check.mine ? withoutNames(before, options.newId) : withCopy(before, card);
+    var own = state.cards[before.check.mine ? index : state.cards.length - 1];
+    var proposal = Object.assign(proposalFor(state, own, options), { check: true, doubt: before.check.doubt.trim() });
+    return change(state, { screen: 'home', tab: 'mine', errors: {}, proposals: withProposal(state.proposals, proposal) });
   }
 
   // ------------------------------------------------------------ fiche proche
@@ -2744,6 +2838,7 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
     prepare: prepare, toSend: toSend, markSent: markSent, applyAnswer: applyAnswer, remove: remove, isLocked: isLocked, setLot: setLot, forgetLot: forgetLot,
     message: message, title: title,
     startChange: startChange, startRemoval: startRemoval, setReason: setReason, submitRemoval: submitRemoval,
+    canCheck: canCheck, isChecking: isChecking, startCheck: startCheck, checkedCard: checkedCard, setDoubt: setDoubt, submitCheck: submitCheck,
     similar: similar,
   };
 });
@@ -2922,8 +3017,9 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
 });
 
 // Relire les propositions, y répondre, et parcourir les versions de la base (logique pure).
-// Une proposition à relire : { number, id, type, author, date, card, origin, reason, themes, signature }.
-//   card : ce qui est proposé (la fiche à supprimer, pour une suppression) ; origin : version de Bridgitte d'où elle part.
+// Une proposition à relire : { number, id, type, author, date, card, origin, reason, check, doubt, themes, signature }.
+//   card : ce qui est proposé (la fiche à supprimer, pour une suppression) ; origin : version de Bridgitte d'où elle part ;
+//   check : l'administrateur demande de vérifier ; doubt : ce qu'il se demande.
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) {
     module.exports = factory(require('./content-rules.js'), require('./store.js'), require('./exchange.js'),
@@ -2960,6 +3056,7 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
     return {
       number: issue.number, id: content.id, type: content.type, author: String(content.auteur || ''),
       date: String(content.date || ''), card: card, origin: origin, reason: String(content.motif || ''),
+      check: content.verification === true, doubt: String(content.doute || ''),
       themes: Array.isArray(content.themes) ? content.themes.filter(store.isTheme) : [], signature: request.signature,
     };
   }
@@ -2985,6 +3082,17 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
     if (item.type === 'ajout') return current ? 'taken' : 'same';
     if (!current) return 'gone';
     return exchange.fingerprint(current) === exchange.fingerprint(item.origin) ? 'same' : 'moved';
+  }
+
+  // Un doute sur une fiche de Bridgitte, sans rien y changer.
+  function isDoubt(item) {
+    return item.check && item.type === 'changement' && exchange.fingerprint(item.card) === exchange.fingerprint(item.origin);
+  }
+
+  // Valider un simple doute quand la fiche a changé remettrait l'ancienne version.
+  function canAccept(state, item) {
+    var found = situation(state, item);
+    return found === 'same' || (found === 'moved' && !isDoubt(item));
   }
 
   // Champs différents : [{ field, before, after }].
@@ -3104,7 +3212,7 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
 
   return {
     ADMIN_LEVEL: ADMIN_LEVEL, canReview: canReview, isAdmin: isAdmin, changeReview: changeReview, toItems: toItems, shownItem: shownItem,
-    currentCard: currentCard, situation: situation, compare: compare, open: open, decisionOf: decisionOf,
+    currentCard: currentCard, situation: situation, isDoubt: isDoubt, canAccept: canAccept, compare: compare, open: open, decisionOf: decisionOf,
     decide: decide, undecide: undecide, settle: settle, finish: finish, answer: answer, restoration: restoration,
     toVersions: toVersions, difference: difference,
   };
@@ -3300,19 +3408,29 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
 
   var STEP_KINDS = { accepted: 'ok', refused: 'reste', toSend: 'reste' };
 
+  function stepName(proposal, step) { return (proposal.check ? texts.check : texts.proposals).steps[step]; }
+
   // Où en est la proposition de cette fiche ; rien pour une fiche jamais proposée.
   function proposalChips(state, card, status) {
     var t = texts.proposals;
     var step = proposals.cardStep(state, card);
-    var html = card.origine ? chip('neutre', t.change) : '';
+    var proposal = proposals.ofCard(state, card.id);
+    // Un simple doute n'est pas un changement.
+    var html = card.origine && !(proposal && proposal.check && proposals.isUnchanged(state, card)) ? chip('neutre', t.change) : '';
     if (!status.complete) return html;
     if (step === 'new') return html + (proposals.isUnchanged(state, card) ? chip('neutre', t.steps.unchanged) : '');
-    return html + chip(STEP_KINDS[step] || 'neutre', t.steps[step]);
+    return html + chip(STEP_KINDS[step] || 'neutre', stepName(proposal, step));
   }
 
   function withdrawButton(proposal) {
     return proposal && !proposals.isLocked(proposal) && (proposal.status === 'pending' || proposal.status === 'toSend')
-      ? button('withdraw', esc(texts.proposals.withdraw), { class: 'btn lien', 'data-id': proposal.id }) : '';
+      ? button('withdraw', esc(proposal.check ? texts.check.withdraw : texts.proposals.withdraw), { class: 'btn lien', 'data-id': proposal.id }) : '';
+  }
+
+  // Une demande de vérification que la connexion a empêchée de partir.
+  function resendButton(proposal) {
+    return proposal && proposal.check && proposal.status === 'toSend'
+      ? button('resendCheck', esc(texts.check.resend), { class: 'btn petit', 'data-id': proposal.id }) : '';
   }
 
   function cardItem(state, card) {
@@ -3322,6 +3440,8 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
     var actions = '<div class="gestes">'
       + button('editCard', esc(status.complete ? texts.home.edit : texts.home.resumeEdit),
         { class: 'btn petit', 'data-id': card.id })
+      + (review.isAdmin(state) && proposals.canCheck(state, card)
+        ? button('askCheck', esc(texts.check.ask), { class: 'btn petit', 'data-id': card.id }) : '') + resendButton(proposal)
       + button('duplicateCard', esc(texts.home.duplicate), { class: 'btn lien', 'data-id': card.id })
       + button('askDelete', esc(texts.home.remove), { class: 'btn lien', 'data-id': card.id })
       + withdrawButton(proposal) + '</div>';
@@ -3338,10 +3458,10 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
       var waiting = proposal.status === 'pending' || proposal.status === 'toSend';
       return '<li class="fiche">' + heading(proposal.fiche || proposal.origine) + '<p class="ligne">'
         + (proposal.kind === 'suppression' ? chip('neutre', t.removal) : '')
-        + chip(STEP_KINDS[proposal.status] || 'neutre', t.steps[proposal.status]) + '</p>'
+        + chip(STEP_KINDS[proposal.status] || 'neutre', stepName(proposal, proposal.status)) + '</p>'
         + (proposal.reason ? '<p class="aide libre">' + esc(fill(t.reason, { text: proposal.reason })) + '</p>' : '')
         + replyLine(proposal) + '<div class="gestes">'
-        + (waiting ? withdrawButton(proposal)
+        + (waiting ? resendButton(proposal) + withdrawButton(proposal)
           : button('forgetProposal', esc(t.forget), { class: 'btn lien', 'data-id': proposal.id })) + '</div></li>';
     }).join('') + '</ul>';
   }
@@ -3438,12 +3558,20 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
         errorAttributes(state, 'author'))) + '>' + errorText(state, 'author') + '</div>';
   }
 
+  function doubtButton(state, card) {
+    var proposal = proposals.ofCard(state, card.id);
+    return proposal && (proposal.status === 'pending' || proposal.status === 'toSend')
+      ? '<p class="aide centre">' + esc(texts.check.waiting) + '</p>'
+      : button('askCheck', esc(texts.check.doubt), { class: 'btn large', 'data-id': card.id });
+  }
+
   // Le prénom n'est demandé ici qu'à qui n'a encore rien écrit.
   function cardProposals(state, card) {
     var t = texts.proposals;
     var admin = review.isAdmin(state) ? texts.admin : null;
     return '<div class="demandes">' + (state.askAuthor ? authorField(state) : '')
       + button('proposeChange', esc(admin ? admin.change : t.proposeChange), { class: 'btn large' })
+      + (admin ? doubtButton(state, card) : '')
       + (proposals.removalOf(state, card.id) ? '<p class="aide centre">' + esc(admin ? admin.asked : t.alreadyAsked) + '</p>'
         : button('askRemoval', esc(admin ? admin.remove : t.proposeRemoval), { class: 'btn lien large' })) + '</div>';
   }
@@ -3458,6 +3586,20 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
       + errorText(state, 'reason') + '</div></div>'
       + footer(state, button('goHome', esc(texts.confirm.cancel), { class: 'btn' })
         + button('sendRemoval', esc(review.isAdmin(state) ? texts.admin.sendRemoval : t.sendRemoval), { class: 'btn plein' }));
+  }
+
+  function checkScreen(state) {
+    var t = texts.check;
+    var card = proposals.checkedCard(state);
+    var known = card && state.library.cards.some(function (other) { return other.id === card.id; });
+    return header(state.author) + '<div class="corps">' + title(t.title)
+      + (card ? '<div class="bulle">' + heading(card) + '</div>' : '')
+      + (known && state.check.mine ? '<p class="aide">' + esc(t.mine) + '</p>' : '')
+      + '<p class="aide">' + esc(known ? t.changeHelp : t.newHelp) + '</p>'
+      + '<div class="case"><label for="doubt">' + optionalLabel(t.what) + '</label>'
+      + '<textarea' + attributes({ id: 'doubt', rows: 3, maxlength: 500, 'data-action': 'setDoubt', placeholder: t.example })
+      + '>\n' + esc(state.check.doubt) + '</textarea></div></div>'
+      + footer(state, button('goHome', esc(texts.confirm.cancel), { class: 'btn' }) + button('sendCheck', esc(t.send), { class: 'btn plein' }));
   }
 
   function cardScreen(state) {
@@ -4025,6 +4167,7 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
       + (left > 0 ? '<br>' + esc(plural(left, texts.send.leftOne, texts.send.leftMany)) : '')
       + (ready.unchanged.length > 0 ? '<br>' + esc(plural(ready.unchanged.length, t.unchangedOne, t.unchangedMany)) : '')
       + '</p><p class="aide">' + esc(words.help) + '</p>'
+      + (review.isAdmin(state) ? '<p class="aide">' + esc(texts.check.hint) + '</p>' : '')
       + button('propose', esc(state.sending ? sendingText(t, state.sending) : words.send),
         { class: 'btn plein large', disabled: Boolean(state.sending) });
   }
@@ -4061,6 +4204,16 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
     return '<p class="alerte" role="alert">' + esc(text) + '</p>' + button(action, esc(texts.library.retry), { class: 'btn large' });
   }
 
+  // Un simple doute n'est pas un changement : l'étiquette « Changement » tromperait.
+  function requestChips(item) {
+    return (review.isDoubt(item) ? '' : chip('neutre', texts.review.types[item.type])) + (item.check ? chip('reste', texts.check.chip) : '');
+  }
+
+  function notedName(item, decision) {
+    if (review.isDoubt(item)) return decision.accepted ? texts.check.good : texts.check.bad;
+    return decision.accepted ? texts.review.noted.yes : texts.review.noted.no;
+  }
+
   function reviewList(state) {
     var t = texts.review;
     var status = state.review.status;
@@ -4071,8 +4224,8 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
         var decision = review.decisionOf(state, item);
         var reason = state.review.returned[item.number];
         return '<li class="fiche">' + heading(item.card) + '<p class="ligne">'
-          + chip('neutre', t.types[item.type])
-          + (decision ? chip(decision.accepted ? 'ok' : 'reste', decision.accepted ? t.noted.yes : t.noted.no) : '') + '</p>' + byLine(item)
+          + requestChips(item)
+          + (decision ? chip(decision.accepted ? 'ok' : 'reste', notedName(item, decision)) : '') + '</p>' + byLine(item)
           + (decision && decision.word ? '<p class="aide libre">' + esc(fill(t.wordNoted, { text: decision.word })) + '</p>' : '')
           + (reason ? '<p class="alerte">' + esc(reason) + '</p>' : '')
           + '<div class="gestes">' + button('showRequest', esc(decision ? t.change : t.read), {
@@ -4129,27 +4282,30 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
   function requestContent(state, item) {
     var t = texts.review;
     var situation = review.situation(state, item);
+    var doubt = review.isDoubt(item);
     var current = review.currentCard(state, item);
-    var warning = { taken: t.taken, gone: t.missing, moved: item.type === 'suppression' ? t.movedRemoval : t.moved }[situation];
+    var warning = { taken: t.taken, gone: t.missing, moved: item.type === 'suppression' ? t.movedRemoval : doubt ? texts.check.moved : t.moved }[situation];
     var newThemes = item.themes.filter(function (theme) {
       return !state.library.themes.some(function (other) { return other.id === theme.id; });
     });
     var facts = [texts.classify.levels[item.card.difficulte - 1]].concat(themeNames(state, item.card)).filter(Boolean).join(' · ');
-    return '<p class="ligne">' + chip('neutre', t.types[item.type]) + '</p>' + byLine(item)
+    return '<p class="ligne">' + requestChips(item) + '</p>' + byLine(item)
+      + (item.doubt ? '<p class="bulle libre">' + esc(fill(texts.check.question, { text: item.doubt })) + '</p>' : '')
+      + (doubt ? '<p class="aide">' + esc(texts.check.nothing) + '</p>' : '')
       + (item.reason ? '<p class="bulle libre">' + esc(fill(texts.proposals.reason, { text: item.reason })) + '</p>' : '')
       + (warning ? '<p class="alerte">' + esc(warning) + '</p>' : '')
       + newThemes.map(function (theme) {
         return '<p class="aide">' + esc(fill(t.newTheme, { name: theme.nom })) + '</p>';
       }).join('')
-      + (item.type === 'changement' && current
+      + (item.type === 'changement' && current && !doubt
         ? comparison(state, item, current) + '<details data-keep="whole"><summary>' + esc(t.whole) + '</summary>' + cardContent(item.card) + '</details>'
         : cardTitle(item.card) + '<p class="aide">' + esc(facts) + '</p>' + cardContent(item.type === 'suppression' && current ? current : item.card))
       + '<div class="case"><label for="review-word">' + optionalLabel(fill(t.word, { name: item.author || t.someone })) + '</label>'
       + '<textarea' + attributes({ id: 'review-word', rows: 2, 'data-action': 'setWord', placeholder: t.wordExample })
       + '>\n' + esc(state.review.word) + '</textarea></div>'
-      + '<div class="barre">' + button('refuse', esc(t.refuse), { class: 'btn' })
-      + button('accept', esc(t.accept), {
-        class: 'btn plein', disabled: situation === 'taken' || situation === 'gone',
+      + '<div class="barre">' + button('refuse', esc(doubt ? texts.check.bad : t.refuse), { class: 'btn' })
+      + button('accept', esc(doubt ? texts.check.good : t.accept), {
+        class: 'btn plein', disabled: !review.canAccept(state, item),
       }) + '</div>' + (review.decisionOf(state, item) ? button('undecide', esc(t.undo), { class: 'btn lien large' }) : '');
   }
 
@@ -4252,6 +4408,7 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
     if (state.screen === 'send') return sendScreen(state);
     if (state.screen === 'card') return cardScreen(state);
     if (state.screen === 'removal') return removalScreen(state);
+    if (state.screen === 'check') return checkScreen(state);
     if (state.screen === 'request') return requestScreen(state);
     if (state.screen === 'history') return historyScreen(state);
     if (state.tab === 'review' && review.canReview(state)) return reviewScreen(state);
@@ -4555,6 +4712,21 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
     return list.reduce(function (previous, item, index) {
       return previous.then(function () { return send(item, index); });
     }, Promise.resolve());
+  }
+
+  // Demande de vérification : elle part seule, après ce qui est en cours.
+  function sendCheck(id) {
+    if (!session) return;
+    if (busy) {
+      window.setTimeout(function () { sendCheck(id); }, 300);
+      return;
+    }
+    var proposal = state.proposals.find(function (other) { return other.id === id && other.status === 'toSend'; });
+    if (!proposal) return;
+    busy = true;
+    sendOne(proposal).then(function () { finishSending(texts.check.sent, true); }, function (error) {
+      finishSending(problem(error) + ' ' + texts.proposals.left, false);
+    });
   }
 
   function sendAll() {
@@ -4991,6 +5163,18 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
       if (state.screen === 'removal') focusError();
       else sendAll();
     },
+    askCheck: function (data) {
+      commit(proposals.startCheck(state, data.id));
+      if (state.screen === 'check') app.querySelector('#doubt').focus();
+      else focusError();
+    },
+    sendCheck: function () {
+      var before = state.proposals;
+      commit(proposals.submitCheck(state, { newId: newId, date: today() }));
+      state.proposals.filter(function (proposal) { return before.indexOf(proposal) < 0; })
+        .forEach(function (proposal) { sendCheck(proposal.id); });
+    },
+    resendCheck: function (data) { sendCheck(data.id); },
     loadLibrary: loadLibrary,
     clearFilters: function () {
       dispatch({ type: 'clearFilters' });
@@ -5043,6 +5227,10 @@ window.AtelierThemes = [{"id":"ouvertures","nom":"Ouvertures","description":"Cho
     }
     if (action === 'setWord') {
       state = review.changeReview(state, { word: target.value });
+      return;
+    }
+    if (action === 'setDoubt') {
+      state = proposals.setDoubt(state, target.value);
       return;
     }
     if (action === 'setReason') {
