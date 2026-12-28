@@ -196,8 +196,8 @@
   }
 
   function validateDeal(deal, errors) {
-    // Le joueur seul ne montre rien : ce n'est pas un jeu.
-    if (!isObject(deal) || Object.keys(deal).every(function (key) { return key === 'joueur'; })) {
+    // Le joueur ou les points seuls ne montrent rien : ce n'est pas un jeu.
+    if (!isObject(deal) || Object.keys(deal).every(function (key) { return key === 'joueur' || key === 'points'; })) {
       errors.push('Le jeu est vide.');
       return;
     }
@@ -206,6 +206,9 @@
     }
     if (has(deal, 'joueur') && SEATS.indexOf(deal.joueur) < 0) {
       errors.push('Joueur invalide : N, E, S ou O attendu.');
+    }
+    if (has(deal, 'points') && typeof deal.points !== 'boolean') {
+      errors.push('Points invalides : true ou false attendu.');
     }
     if (has(deal, 'vulnerabilite') && VULNERABILITIES.indexOf(deal.vulnerabilite) < 0) {
       errors.push('Vulnérabilité invalide : personne, NS, EO ou tous attendu.');
@@ -378,6 +381,7 @@
       result.cartesJouees = deal.cartesJouees.slice();
     }
     if (has(deal, 'joueur') && Object.keys(result).length > 0) result.joueur = deal.joueur;
+    if (deal.points === true && Object.keys(result).length > 0) result.points = true;
     return result;
   }
 
@@ -1059,6 +1063,9 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
       },
       player: 'Qui répond ?',
       guessed: 'Deviné d’après le jeu. Tu peux en choisir un autre.',
+      showPoints: 'Montrer les points HL dans la question',
+      pointsNoPlayer: 'Choisis d’abord qui répond pour pouvoir montrer ses points.',
+      pointsMissing: 'Il faut les 13 cartes {ofSeat} pour compter ses points.',
       playerIsDummy: 'Le joueur que tu avais choisi est maintenant le mort : choisis-en un autre.',
       turnTableWhy: 'D’habitude, le déclarant est en Sud et le mort en Nord.',
       turnTable: 'Tourner la table',
@@ -1088,6 +1095,7 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
       why: 'Pourquoi ?',
       hand: 'Main {ofSeat}',
       answers: 'Répond',
+      points: '{total} HL',
       dealer: 'Donneur : {seat}',
       vulnerability: 'Vulnérabilité : {value}',
       auction: 'Enchères',
@@ -1345,6 +1353,10 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
     }, 0);
   }
 
+  function totalPoints(cards) {
+    return honorPoints(cards) + lengthPoints(cards);
+  }
+
   function handFromApp(hand) {
     var cards = [];
     rules.SUITS.forEach(function (suit) {
@@ -1371,6 +1383,7 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
       entame: source.entame || null,
       cartesJouees: (source.cartesJouees || []).slice(),
       joueur: source.joueur || null,
+      points: source.points === true,
     };
   }
 
@@ -1396,8 +1409,9 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
     if (deal.encheres.length > 0) result.encheres = deal.encheres.slice();
     if (deal.entame) result.entame = deal.entame;
     if (deal.cartesJouees.length > 0) result.cartesJouees = deal.cartesJouees.slice();
-    // Sans aucune main, la place du joueur ne veut plus rien dire.
+    // Sans aucune main, la place du joueur et ses points ne veulent plus rien dire.
     if (deal.joueur && result.mains) result.joueur = deal.joueur;
+    if (deal.points && result.mains) result.points = true;
     return Object.keys(result).length > 0 ? result : null;
   }
 
@@ -1456,7 +1470,7 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
 
   return {
     fromAppDeal: fromAppDeal, toAppDeal: toAppDeal,
-    honorPoints: honorPoints, lengthPoints: lengthPoints,
+    honorPoints: honorPoints, lengthPoints: lengthPoints, totalPoints: totalPoints,
     deck: deck, deduceHand: deduceHand, withHand: withHand,
     toggleCard: toggleCard, ownerOf: ownerOf, playCard: playCard, undoPlay: undoPlay,
   };
@@ -1578,15 +1592,16 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
 // Places à la table : le mort, le joueur qui répond, et la table tournée (logique pure).
 //
 // ATTENTION : dummyOf et playerOf suivent les mêmes règles que
-// lib/features/flashcards/domain/deal_seats.dart ; les cas de test sont partagés
-// (test/fixtures/players.json).
+// lib/features/flashcards/domain/deal_seats.dart, et shownPoints que hand_points.dart ;
+// les cas de test sont partagés (test/fixtures/players.json et points.json).
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) {
-    module.exports = factory(require('./content-rules.js'), require('./auction.js'), require('./play.js'));
+    module.exports = factory(require('./content-rules.js'), require('./auction.js'), require('./play.js'),
+      require('./deal-builder.js'));
   } else {
-    root.AtelierSeating = factory(root.ContentRules, root.AtelierAuction, root.AtelierPlay);
+    root.AtelierSeating = factory(root.ContentRules, root.AtelierAuction, root.AtelierPlay, root.AtelierDealBuilder);
   }
-})(typeof window !== 'undefined' ? window : this, function (rules, auction, play) {
+})(typeof window !== 'undefined' ? window : this, function (rules, auction, play, builder) {
   var DECLARER_SEAT = 'S';
   // Un mot isolé, avec sa majuscule. « Est-ce », « Est-il » : c'est le verbe.
   var NAMED_SEAT = /(^|[^\p{L}\p{N}])(Nord|Sud|Ouest|Est(?!-\p{Ll}))(?![\p{L}\p{N}])/u;
@@ -1615,6 +1630,17 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
   // Place du joueur : celle que la fiche précise (sauf si c'est le mort), sinon la place devinée.
   function playerOf(deal) {
     return deal.joueur && deal.joueur !== dummyOf(deal) ? deal.joueur : guessPlayer(deal);
+  }
+
+  // Les points du joueur ne se comptent que si sa main est connue en entier.
+  function canShowPoints(deal) {
+    var player = playerOf(deal);
+    return player !== null && deal.mains[player].length === rules.MAX_HAND_SIZE;
+  }
+
+  // Points HL à montrer dans la question, ou null.
+  function shownPoints(deal) {
+    return deal.points && canShowPoints(deal) ? builder.totalPoints(deal.mains[playerOf(deal)]) : null;
   }
 
   // Nombre de places dont il faut tourner la table pour amener le déclarant en Sud.
@@ -1658,7 +1684,7 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
   }
 
   return {
-    declarerOf: declarerOf, dummyOf: dummyOf, playerOf: playerOf, turnsNeeded: turnsNeeded,
+    declarerOf: declarerOf, dummyOf: dummyOf, playerOf: playerOf, canShowPoints: canShowPoints, shownPoints: shownPoints, turnsNeeded: turnsNeeded,
     needsTurning: needsTurning, turnTable: turnTable, textsNamingSeats: textsNamingSeats,
   };
 });
@@ -2182,6 +2208,7 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
     // Le mort ne joue pas : la fin des enchères peut enlever le joueur choisi.
     var isDummy = next.joueur !== null && next.joueur === seating.dummyOf(next);
     if (isDummy) next = assign(next, { joueur: null });
+    if (next.points && !seating.canShowPoints(next)) next = assign(next, { points: false });
     return changeCard(isDummy ? assign(state, { message: texts.deal.playerIsDummy }) : state, function (card) {
       var result = assign(card, {});
       var jeu = builder.toAppDeal(next);
@@ -2336,6 +2363,12 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
   function setPlayer(state, value) {
     return changeDeal(state, function (deal) {
       return value === seating.dummyOf(deal) ? deal : assign(deal, { joueur: toggled(deal.joueur, value) });
+    });
+  }
+
+  function togglePoints(state) {
+    return changeDeal(state, function (deal) {
+      return seating.canShowPoints(deal) ? assign(deal, { points: !deal.points }) : deal;
     });
   }
 
@@ -2535,6 +2568,7 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
       });
     },
     setPlayer: function (state, action) { return setPlayer(state, action.value); },
+    togglePoints: togglePoints,
     turnTable: turnTable,
     seatsChecked: function (state) {
       return assign(state, { editing: assign(state.editing, { turned: null }) });
@@ -5420,7 +5454,7 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
 
   function handPoints(cards) {
     var honors = builder.honorPoints(cards);
-    return { honors: honors, total: honors + builder.lengthPoints(cards) };
+    return { honors: honors, total: builder.totalPoints(cards) };
   }
 
   // « Qui répond ? », dès qu'une carte est posée. Le mort, qui ne joue pas, n'est pas proposé.
@@ -5433,7 +5467,17 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
       return choice('setPlayer', esc(rules.SEAT_NAMES[seat]), seat === player, { 'data-value': seat });
     }).join('');
     return '<h2>' + esc(texts.deal.player) + '</h2><div class="rangee">' + places + '</div>'
-      + (guessed ? '<p class="aide">' + esc(texts.deal.guessed) + '</p>' : '');
+      + (guessed ? '<p class="aide">' + esc(texts.deal.guessed) + '</p>' : '')
+      + pointsSwitch(deal, player);
+  }
+
+  function pointsSwitch(deal, player) {
+    var t = texts.deal;
+    var possible = seating.canShowPoints(deal);
+    return button('togglePoints', '<span>' + esc(t.showPoints) + '</span><span class="glissiere" aria-hidden="true"></span>', {
+      class: 'interrupteur', role: 'switch', 'aria-checked': String(deal.points && possible), disabled: !possible,
+    }) + (possible ? '' : '<p class="aide">'
+      + esc(player === null ? t.pointsNoPlayer : fill(t.pointsMissing, { ofSeat: t.ofSeat[player] })) + '</p>');
   }
 
   // Le déclarant n'est pas en Sud : propose de tourner la table.
@@ -5677,7 +5721,8 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
 
   // ----------------------------------------------------------------- aperçu
 
-  function handBlock(seat, cards, isPlayer) {
+  // `points` : points HL à montrer, ou null.
+  function handBlock(seat, cards, isPlayer, points) {
     var full = cards.length === rules.MAX_HAND_SIZE;
     var rows = rules.SUITS.map(function (suit) {
       var ranks = rules.RANKS.filter(function (rank) { return cards.indexOf(suit + rank) >= 0; });
@@ -5685,7 +5730,8 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
       return '<p>' + symbol(suit) + ' ' + esc(ranks.join(' ') || '—') + '</p>';
     }).join('');
     return '<div class="bloc"><strong>' + esc(fill(texts.preview.hand, { ofSeat: texts.deal.ofSeat[seat] }))
-      + '</strong>' + (isPlayer ? ' <span class="etat repond">' + esc(texts.preview.answers) + '</span>' : '') + rows + '</div>';
+      + '</strong>' + (isPlayer ? ' <span class="etat repond">' + esc(texts.preview.answers) + '</span>' : '')
+      + (points === null ? '' : ' <strong>' + esc(fill(texts.preview.points, { total: points })) + '</strong>') + rows + '</div>';
   }
 
   function dealPreview(jeu) {
@@ -5703,7 +5749,7 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
     var player = seating.playerOf(deal);
     rules.SEATS.forEach(function (seat) {
       var cards = deal.mains[seat];
-      if (cards.length > 0) html += handBlock(seat, cards, seat === player);
+      if (cards.length > 0) html += handBlock(seat, cards, seat === player, seat === player ? seating.shownPoints(deal) : null);
     });
     if (deal.encheres.length > 0) {
       var bids = deal.encheres.map(bidHtml);
@@ -7228,6 +7274,7 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
     setDealer: function (data) { dispatch({ type: 'setDealer', value: data.value }); },
     setVulnerability: function (data) { dispatch({ type: 'setVulnerability', value: data.value }); },
     setPlayer: function (data) { dispatch({ type: 'setPlayer', value: data.value }); },
+    togglePoints: function () { dispatch({ type: 'togglePoints' }); },
     bid: function (data) { dispatch({ type: 'bid', bid: data.bid }); },
     turnTable: function () {
       dispatch({ type: 'turnTable' });
