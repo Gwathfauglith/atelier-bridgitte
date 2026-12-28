@@ -613,6 +613,7 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
       change: 'Changement',
       steps: {
         toSend: 'Pas encore partie', pending: 'En attente', modified: 'Modifiée depuis', accepted: 'Acceptée',
+        corrected: 'Acceptée avec des corrections',
         refused: 'Refusée', unchanged: 'Rien de changé', ready: 'À envoyer',
       },
       reply: 'Réponse : {text}',
@@ -665,7 +666,7 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
       withdraw: 'Retirer la demande',
       waiting: 'Quelqu’un doit encore répondre au sujet de cette fiche : regarde « Mes fiches ».',
       sent: 'C’est demandé. Tu verras la réponse dans « Mes fiches ».',
-      steps: { toSend: 'Pas encore partie', pending: 'En vérification', modified: 'Modifiée depuis', accepted: 'Vérifiée', refused: 'À corriger' },
+      steps: { toSend: 'Pas encore partie', pending: 'En vérification', modified: 'Modifiée depuis', accepted: 'Vérifiée', corrected: 'Vérifiée, avec des corrections', refused: 'À corriger' },
       hint: 'Un doute sur une fiche ? « Faire vérifier », sous la fiche, demande d’abord l’avis des autres.',
       chip: 'À vérifier',
       question: 'Le doute : {text}',
@@ -733,7 +734,20 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
       refuse: 'Refuser',
       back: 'Retour à la liste',
       busy: 'En cours… Cela prend une minute environ.',
-      noted: { yes: 'Acceptée', no: 'Refusée' },
+      noted: { yes: 'Acceptée', corrected: 'Acceptée avec corrections', no: 'Refusée' },
+      correct: 'Corriger',
+      correctAgain: 'Reprendre la correction',
+      correcting: 'Tu corriges la fiche de {name}. Rien ne part avant ta réponse.',
+      backToRequest: 'Retour',
+      corrections: 'Tes corrections',
+      corrected: 'La fiche corrigée',
+      acceptCorrected: 'Accepter avec mes corrections',
+      unfinished: 'Ta correction est incomplète. {what}.',
+      drop: 'Abandonner mes corrections',
+      dropTitle: 'Abandonner tes corrections ?',
+      dropText: 'Elles seront effacées. La proposition redevient comme son auteur l’a envoyée.',
+      dropAction: 'Effacer',
+      correctionLost: 'Une proposition que tu corrigeais a changé ou a déjà sa réponse : ta correction est oubliée. Il faut relire.',
       wordNoted: 'Ton mot : {text}',
       change: 'Changer',
       undo: 'Annuler ma réponse',
@@ -1814,7 +1828,7 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
 
   function createState(options) {
     return {
-      appThemes: options.appThemes, author: '', cards: [], proposedThemes: [], proposals: [], decisions: [], screen: 'home',
+      appThemes: options.appThemes, author: '', cards: [], proposedThemes: [], proposals: [], decisions: [], corrections: [], screen: 'home',
       editing: null, confirm: null, errors: {}, message: null, success: false,
       storageAvailable: true, send: null, appearance: 'device',
       // `status` : checking, locked, closed (aucun code publié) ou open. Jamais sauvegardé avec les fiches.
@@ -1984,6 +1998,8 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
     };
     if (typeof raw.lot === 'string') proposal.lot = raw.lot;
     if (Array.isArray(raw.passees)) proposal.passees = raw.passees.filter(rules.isText);
+    if (raw.corrected === true) proposal.corrected = true;
+    if (raw.adopted === true) proposal.adopted = true;
     if (raw.check === true) Object.assign(proposal, { check: true, doubt: String(raw.doubt || '') });
     ['fiche', 'origine', 'sent'].forEach(function (field) {
       var card = raw[field] === undefined ? null : toCard(raw[field]);
@@ -1998,6 +2014,17 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
     return raw !== null && typeof raw === 'object' && typeof raw.id === 'string' && typeof raw.number === 'number'
       && typeof raw.signature === 'string'
       && typeof raw.accepted === 'boolean' && typeof raw.word === 'string' && (raw.seen === null || typeof raw.seen === 'string');
+  }
+
+  // Correction d'une proposition (voir review.js), ou null si elle est abîmée.
+  function toCorrection(raw) {
+    var card = raw !== null && typeof raw === 'object' ? toCard(raw.card) : null;
+    if (!card || typeof raw.number !== 'number' || typeof raw.signature !== 'string'
+      || (raw.seen !== null && typeof raw.seen !== 'string')) return null;
+    return {
+      number: raw.number, signature: raw.signature, seen: raw.seen, card: card,
+      themes: Array.isArray(raw.themes) ? raw.themes.filter(isTheme) : [],
+    };
   }
 
   function isTheme(theme) {
@@ -2028,6 +2055,7 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
     return assign(state, {
       proposedThemes: state.proposedThemes.filter(function (theme) { return theme.id !== id; }),
       cards: state.cards.map(function (card) { return withoutTheme(card, id); }),
+      corrections: state.corrections.map(function (other) { return assign(other, { card: withoutTheme(other.card, id) }); }),
       proposals: state.proposals.map(function (proposal) {
         return proposal.status === 'toSend' && proposal.fiche ? assign(proposal, { fiche: withoutTheme(proposal.fiche, id) }) : proposal;
       }),
@@ -2047,6 +2075,43 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
 
   function findCard(state, id) {
     return state.cards.find(function (card) { return card.id === id; });
+  }
+
+  // Correction en cours d'une proposition, ou undefined (voir review.js).
+  function openCorrection(state) {
+    var number = state.editing && state.editing.correction;
+    return number ? state.corrections.find(function (other) { return other.number === number; }) : undefined;
+  }
+
+  // La fiche ouverte dans l'éditeur : une des siennes, ou la correction d'une proposition. undefined si elle n'existe plus.
+  function editedCard(state) {
+    if (!state.editing.correction) return findCard(state, state.editing.id);
+    var correction = openCorrection(state);
+    return correction && correction.card;
+  }
+
+  // Thèmes que l'on n'a pas encore dans Bridgitte : les siens, et ceux de l'auteur pendant une correction.
+  function newThemes(state) {
+    var correction = openCorrection(state);
+    return correction ? state.proposedThemes.concat(correction.themes.filter(function (theme) {
+      return !state.appThemes.concat(state.proposedThemes).some(function (other) { return other.id === theme.id; });
+    })) : state.proposedThemes;
+  }
+
+  function comparable(card) {
+    var result = rules.normalizeFlashcard(card);
+    return JSON.stringify(result.themes ? assign(result, { themes: result.themes.slice().sort() }) : result);
+  }
+
+  // Retour à la proposition. Une correction qui ne change rien est oubliée.
+  function leaveCorrection(state) {
+    var correction = openCorrection(state);
+    var item = state.review.items.find(function (other) { return other.number === state.editing.correction; });
+    var useless = correction && item && comparable(correction.card) === comparable(item.card);
+    return assign(state, {
+      screen: 'request', editing: null, confirm: null, errors: {},
+      corrections: useless ? state.corrections.filter(function (other) { return other !== correction; }) : state.corrections,
+    });
   }
 
   function freshId(state, random) {
@@ -2074,6 +2139,7 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
   // La fiche quittée sans rien y avoir mis est retirée.
   function goHome(state) {
     var editing = state.editing;
+    if (editing && editing.correction) return leaveCorrection(state);
     var cards = editing
       ? state.cards.filter(function (card) { return card.id !== editing.id || !isEmpty(card); })
       : state.cards;
@@ -2089,6 +2155,13 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
   }
 
   function changeCard(state, change) {
+    if (state.editing.correction) {
+      return assign(state, {
+        corrections: state.corrections.map(function (other) {
+          return other.number === state.editing.correction ? assign(other, { card: change(other.card) }) : other;
+        }),
+      });
+    }
     return assign(state, {
       cards: state.cards.map(function (card) {
         return card.id === state.editing.id ? change(card) : card;
@@ -2097,7 +2170,7 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
   }
 
   function currentDeal(state) {
-    return builder.fromAppDeal(findCard(state, state.editing.id).jeu);
+    return builder.fromAppDeal(editedCard(state).jeu);
   }
 
   function changeDeal(state, change) {
@@ -2135,7 +2208,7 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
 
   function nextStep(state) {
     var step = state.editing.step;
-    var errors = stepErrors(findCard(state, state.editing.id), step);
+    var errors = stepErrors(editedCard(state), step);
     if (Object.keys(errors).length > 0) return assign(state, { errors: errors });
     return assign(state, {
       editing: assign(state.editing, { step: Math.min(step + 1, 4) }), errors: {},
@@ -2170,10 +2243,10 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
   function proposeTheme(state, name) {
     var nom = String(name).trim();
     if (nom === '') return state;
-    var existing = findTheme(state, nom);
+    var existing = findTheme({ appThemes: state.appThemes, proposedThemes: newThemes(state) }, nom);
     if (existing) return checkTheme(state, existing.id);
     var base = slug(nom) || 'theme';
-    var taken = state.appThemes.concat(state.proposedThemes).map(function (theme) { return theme.id; });
+    var taken = state.appThemes.concat(newThemes(state)).map(function (theme) { return theme.id; });
     var id = base;
     for (var i = 2; taken.indexOf(id) >= 0; i += 1) id = base + '-' + i;
     var proposed = state.proposedThemes.concat({ id: id, nom: nom });
@@ -2187,6 +2260,12 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
     if (asked.type === 'delete') {
       return assign(closed, {
         cards: state.cards.filter(function (card) { return card.id !== asked.id; }),
+      });
+    }
+    if (asked.type === 'correction') {
+      return assign(closed, {
+        corrections: state.corrections.filter(function (other) { return other.number !== asked.number; }),
+        decisions: state.decisions.filter(function (other) { return other.number !== asked.number; }),
       });
     }
     // Un thème de Bridgitte est supprimé par une demande (voir main.js).
@@ -2264,7 +2343,7 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
     var turns = seating.turnsNeeded(deal);
     if (turns === 0) return state;
     var editing = state.editing;
-    var named = seating.textsNamingSeats(findCard(state, editing.id)).length > 0;
+    var named = seating.textsNamingSeats(editedCard(state)).length > 0;
     var next = changeDeal(state, function () { return seating.turnTable(deal); });
     return assign(next, {
       editing: assign(editing, {
@@ -2486,7 +2565,7 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
   function serialize(state) {
     return JSON.stringify({
       author: state.author, cards: state.cards, proposedThemes: state.proposedThemes, proposals: state.proposals,
-      decisions: state.decisions, decks: state.decks, classes: state.classes,
+      decisions: state.decisions, corrections: state.corrections, decks: state.decks, classes: state.classes,
     });
   }
 
@@ -2499,12 +2578,17 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
       return null;
     }
     if (saved === null || typeof saved !== 'object' || !Array.isArray(saved.cards)) return null;
+    var corrections = Array.isArray(saved.corrections) ? saved.corrections.map(toCorrection).filter(Boolean) : [];
     return {
       author: typeof saved.author === 'string' ? saved.author : '',
       cards: saved.cards.map(toCard).filter(Boolean),
       proposedThemes: Array.isArray(saved.proposedThemes) ? saved.proposedThemes.filter(isTheme) : [],
       proposals: Array.isArray(saved.proposals) ? saved.proposals.map(toProposal).filter(Boolean) : [],
-      decisions: Array.isArray(saved.decisions) ? saved.decisions.filter(isDecision) : [],
+      corrections: corrections,
+      // Sans sa correction, un accord publierait la version fautive.
+      decisions: Array.isArray(saved.decisions) ? saved.decisions.filter(function (raw) {
+        return isDecision(raw) && (!raw.corrected || corrections.some(function (other) { return other.number === raw.number; }));
+      }) : [],
       decks: Array.isArray(saved.decks) ? saved.decks.map(deckRules.toDraft).filter(Boolean) : [],
       classes: Array.isArray(saved.classes) ? saved.classes.map(deckRules.toClassDraft).filter(Boolean) : [],
     };
@@ -2520,12 +2604,13 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
       return !known;
     });
     if (adopted.size === 0) return saved;
+    function follow(card) {
+      var themes = card.themes.map(function (id) { return adopted.get(id) || id; });
+      return assign(card, { themes: Array.from(new Set(themes)) });
+    }
     return assign(saved, {
-      proposedThemes: proposed,
-      cards: saved.cards.map(function (card) {
-        var themes = card.themes.map(function (id) { return adopted.get(id) || id; });
-        return assign(card, { themes: Array.from(new Set(themes)) });
-      }),
+      proposedThemes: proposed, cards: saved.cards.map(follow),
+      corrections: saved.corrections.map(function (other) { return assign(other, { card: follow(other.card) }); }),
     });
   }
 
@@ -2542,14 +2627,14 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
     var saved = readSaved(text);
     if (saved === null) return state;
     var next = assign(state, settleThemes(saved, state.appThemes));
-    return next.editing && !findCard(next, next.editing.id) ? showHome(next) : next;
+    return next.editing && !editedCard(next) ? showHome(next) : next;
   }
 
   return {
     isFirstVisit: isFirstVisit,
     createState: createState, update: update, cardStatus: cardStatus, newId: newId,
     serialize: serialize, restore: restore,
-    syncFromStorage: syncFromStorage, slug: slug, toCard: toCard, isTheme: isTheme,
+    syncFromStorage: syncFromStorage, editedCard: editedCard, newThemes: newThemes, open: open, slug: slug, toCard: toCard, isTheme: isTheme,
     findTheme: findTheme, countTheme: countTheme, wrongAnswerIssue: wrongAnswerIssue,
   };
 });
@@ -3037,6 +3122,7 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
 //   kind : ajout, changement, suppression ; status : toSend, pending, accepted, refused ;
 //   fiche : ce qu'on propose ; sent : ce qui est vraiment parti ; number : numéro de la demande, une fois créée ;
 //   passees : empreintes des versions de Bridgitte d'avant, que la copie en ligne peut encore montrer ;
+//   corrected : acceptée avec des corrections ; adopted : la copie de « Mes fiches » les a déjà reçues ;
 //   check : l'administrateur demande l'avis des autres avant de publier ; doubt : ce qu'il leur demande.
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) {
@@ -3238,9 +3324,9 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
       return update(state, id, { status: 'toSend', number: null });
     }
     // La réponse porte sur ce qui est parti, pas sur ce qui a été modifié depuis.
-    return update(state, id, {
+    return update(state, id, Object.assign({
       status: answer.status, reply: answer.reply || '', fiche: proposal.sent || proposal.fiche,
-    });
+    }, answer.corrected ? { corrected: true } : null));
   }
 
   // Le texte exact qui est signé.
@@ -3549,23 +3635,32 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
     if (state.library.status !== 'ready') return state;
     var online = new Map(state.library.cards.map(function (card) { return [card.id, card]; }));
     var settled = new Set();
+    var adopted = new Map();
     var changed = false;
     var cards = state.cards.map(function (card) {
       var theirs = online.get(card.id);
-      if (!theirs || (state.editing && state.editing.id === card.id)) return card;
+      if (!theirs || (state.editing && !state.editing.correction && state.editing.id === card.id)) return card;
       var proposal = proposals.ofCard(state, card.id);
       if (proposal && proposals.isWaiting(proposal)) return card;
       var accepted = Boolean(proposal && proposal.status === 'accepted');
       if (proposals.wasOutdated(proposal)) settled.add(proposal);
       var base = accepted ? proposal.fiche : card.origine;
       if ((base && same(base, theirs)) || (accepted && isLate(proposal, theirs))) return card;
-      if (accepted) settled.add(proposal);
       changed = true;
-      return mergeCard(base, card, theirs);
+      var next = mergeCard(base, card, theirs);
+      // Corrigée en l'acceptant : la mention et le mot restent sous la fiche.
+      if (accepted && proposal.corrected && !proposal.adopted) {
+        adopted.set(proposal, Object.assign({}, proposal, { fiche: next.origine, adopted: true }));
+        // Une nouvelle fiche acceptée n'est pas un changement.
+        if (proposal.kind === 'ajout' && same(next, theirs)) delete next.origine;
+      } else if (accepted) settled.add(proposal);
+      return next;
     });
     if (!changed && settled.size === 0) return state;
     return Object.assign({}, state, {
-      cards: cards, proposals: state.proposals.filter(function (proposal) { return !settled.has(proposal); }),
+      cards: cards,
+      proposals: state.proposals.filter(function (proposal) { return !settled.has(proposal); })
+        .map(function (proposal) { return adopted.get(proposal) || proposal; }),
     });
   }
 
@@ -3697,13 +3792,18 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
 
     function answerOf(issue) {
       var status = statusOf(issue);
-      if (['accepted', 'refused', 'partial'].indexOf(status) < 0 || !issue.comments) return Promise.resolve({ status: status, reply: '' });
+      function answer(reply) {
+        var result = { status: status, reply: reply };
+        if (status === 'accepted' && issue.labels.some(function (label) { return label.name === 'corrigee'; })) result.corrected = true;
+        return result;
+      }
+      if (['accepted', 'refused', 'partial'].indexOf(status) < 0 || !issue.comments) return Promise.resolve(answer(''));
       return request('GET', '/issues/' + issue.number + '/comments?per_page=100').then(function (comments) {
-        return { status: status, reply: comments.length > 0 ? String(comments[comments.length - 1].body) : '' };
+        return answer(comments.length > 0 ? String(comments[comments.length - 1].body) : '');
       });
     }
 
-    // Réponse à une demande : { status, reply }.
+    // Réponse à une demande : { status, reply }, et `corrected` si elle est acceptée avec des corrections.
     function read(number) {
       return request('GET', '/issues/' + number).then(answerOf, function (error) {
         if (error.kind === 'missing') return { status: 'missing', reply: '' };
@@ -3794,11 +3894,11 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) {
     module.exports = factory(require('./content-rules.js'), require('./store.js'), require('./exchange.js'),
-      require('./access.js'));
+      require('./access.js'), require('./texts.js'));
   } else {
-    root.AtelierReview = factory(root.ContentRules, root.AtelierStore, root.AtelierExchange, root.AtelierAccess);
+    root.AtelierReview = factory(root.ContentRules, root.AtelierStore, root.AtelierExchange, root.AtelierAccess, root.AtelierTexts);
   }
-})(typeof window !== 'undefined' ? window : this, function (rules, store, exchange, access) {
+})(typeof window !== 'undefined' ? window : this, function (rules, store, exchange, access, texts) {
   var NEW_CARDS_LEVEL = 2;
   var ADMIN_LEVEL = 3;
   var FIELDS = ['titre', 'question', 'reponse', 'mauvaisesReponses', 'explication', 'difficulte', 'themes', 'motsCles', 'jeu'];
@@ -3878,10 +3978,41 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
       .map(function (field) { return { field: field, before: a[field], after: b[field] }; });
   }
 
+  // ------------------------------------------------------------ corrections
+  // Une correction : { number, signature, seen, card, themes }, gardée à part de « Mes fiches » jusqu'à l'envoi de la réponse.
+  //   card : la fiche corrigée ; themes : les thèmes proposés par l'auteur ; signature et seen : comme pour une réponse notée.
+
+  function correctionOf(state, item) {
+    return state.corrections.find(function (correction) { return correction.number === item.number; });
+  }
+
+  function canCorrect(state, item) { return item.type !== 'suppression' && canAccept(state, item); }
+
+  // Ouvre la proposition dans l'éditeur, ou reprend sa correction. La réponse déjà notée est à redonner.
+  function correct(state) {
+    var item = shownItem(state);
+    if (!item || !canCorrect(state, item)) return state;
+    var known = correctionOf(state, item);
+    var next = change(state, {
+      decisions: without(state, item.number),
+      corrections: known ? state.corrections : state.corrections.concat({
+        number: item.number, signature: item.signature, seen: seenCard(state, item), card: item.card, themes: item.themes,
+      }),
+    });
+    var opened = store.open(next, item.card.id);
+    return Object.assign({}, opened, { editing: Object.assign({}, opened.editing, { correction: item.number }) });
+  }
+
+  // Accepter, avec sa correction s'il y en a une : elle doit être complète.
+  function canConfirm(state, item) {
+    var correction = correctionOf(state, item);
+    return canAccept(state, item) && (!correction || store.cardStatus(correction.card).complete);
+  }
+
   // ------------------------------------------------------- réponses notées
-  // Une réponse notée : { id, number, signature, accepted, word, seen }. Elle attend « Confirmer » sur l'appareil.
+  // Une réponse notée : { id, number, signature, accepted, word, seen, corrected }. Elle attend « Confirmer » sur l'appareil.
   //   id : identifiant de la demande à envoyer ; il ne change pas, pour qu'un renvoi ne compte pas deux fois ;
-  //   signature : la proposition lue ; seen : empreinte de la fiche de Bridgitte affichée, ou null.
+  //   corrected : elle part avec la correction ; signature : la proposition lue ; seen : empreinte de la fiche de Bridgitte affichée, ou null.
 
   function seenCard(state, item) {
     var current = currentCard(state, item);
@@ -3911,22 +4042,29 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
 
   function decide(state, accepted, id) {
     var item = shownItem(state);
-    if (!item) return state;
-    return backToList(state, without(state, item.number).concat({
+    if (!item || (accepted && !canConfirm(state, item))) return state;
+    var decision = {
       id: id, number: item.number, signature: item.signature, accepted: accepted, word: state.review.word.trim(), seen: seenCard(state, item),
-    }), item.number);
+    };
+    if (accepted && correctionOf(state, item)) decision.corrected = true;
+    return backToList(state, without(state, item.number).concat(decision), item.number);
   }
 
   function undecide(state) { return backToList(state, without(state, state.review.shown), state.review.shown); }
 
   // Oublie les réponses dont la proposition n'est plus là, ou dont la proposition ou la fiche a changé depuis la lecture.
+  // De même pour les corrections ; `message` le dit si l'une est perdue.
   function settle(state) {
-    return change(state, {
-      decisions: state.decisions.filter(function (decision) {
-        var item = state.review.items.find(function (other) { return other.number === decision.number; });
-        return item && item.signature === decision.signature && seenCard(state, item) === decision.seen;
-      }),
-    });
+    function isCurrent(entry) {
+      var item = state.review.items.find(function (other) { return other.number === entry.number; });
+      return item && item.signature === entry.signature && seenCard(state, item) === entry.seen;
+    }
+    var corrections = state.corrections.filter(isCurrent);
+    var next = change(state, { decisions: state.decisions.filter(isCurrent), corrections: corrections });
+    if (corrections.length === state.corrections.length) return next;
+    next.message = texts.review.correctionLost;
+    return next.editing && !store.editedCard(next)
+      ? Object.assign(next, { screen: 'home', tab: 'review', editing: null, confirm: null, errors: {} }) : next;
   }
 
   // Résultat d'une réponse envoyée. `reason` : pourquoi elle est rendue, ou null si elle est appliquée.
@@ -3936,15 +4074,25 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
     return Object.assign(changeReview(state, {
       returned: returned,
       items: reason ? state.review.items : state.review.items.filter(function (item) { return item.number !== number; }),
-    }), { decisions: without(state, number) });
+    }), {
+      decisions: without(state, number),
+      corrections: reason ? state.corrections : state.corrections.filter(function (correction) { return correction.number !== number; }),
+    });
   }
 
   // Le texte signé d'une réponse, sans son identifiant.
   function answer(state, item, decision, date) {
-    return {
+    var content = {
       type: decision.accepted ? 'accord' : 'refus', auteur: state.author.trim() || 'Sans prénom', date: date,
       proposition: item.id, numero: item.number, signature: decision.signature, mot: decision.word, vue: decision.seen,
     };
+    if (!decision.corrected) return content;
+    var correction = correctionOf(state, item);
+    content.fiche = rules.normalizeFlashcard(correction.card);
+    content.themes = state.proposedThemes.concat(correction.themes).filter(function (theme) {
+      return correction.card.themes.indexOf(theme.id) >= 0;
+    }).map(function (theme) { return { id: theme.id, nom: theme.nom }; });
+    return content;
   }
 
   function restoration(state, version, date) {
@@ -3988,7 +4136,7 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
   return {
     ADMIN_LEVEL: ADMIN_LEVEL, canReview: canReview, isAdmin: isAdmin, changeReview: changeReview, toItems: toItems, shownItem: shownItem,
     currentCard: currentCard, situation: situation, isDoubt: isDoubt, canAccept: canAccept, compare: compare, open: open, decisionOf: decisionOf,
-    decide: decide, undecide: undecide, settle: settle, finish: finish, answer: answer, restoration: restoration, themeRemoval: themeRemoval,
+    correctionOf: correctionOf, canCorrect: canCorrect, canConfirm: canConfirm, correct: correct, decide: decide, undecide: undecide, settle: settle, finish: finish, answer: answer, restoration: restoration, themeRemoval: themeRemoval,
     toVersions: toVersions, difference: difference,
   };
 });
@@ -4877,7 +5025,9 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
 
   var STEP_KINDS = { accepted: 'ok', refused: 'reste', toSend: 'reste' };
 
-  function stepName(proposal, step) { return (proposal.check ? texts.check : texts.proposals).steps[step]; }
+  function stepName(proposal, step) {
+    return (proposal.check ? texts.check : texts.proposals).steps[step === 'accepted' && proposal.corrected ? 'corrected' : step];
+  }
 
   // Où en est la proposition de cette fiche ; rien pour une fiche jamais proposée.
   function proposalChips(state, card, status) {
@@ -5227,7 +5377,7 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
     var levels = t.levels.map(function (label, index) {
       return choice('setDifficulty', esc(label), card.difficulte === index + 1, { 'data-value': index + 1 });
     }).join('');
-    var themes = state.appThemes.concat(state.proposedThemes).map(function (theme) {
+    var themes = state.appThemes.concat(store.newThemes(state)).map(function (theme) {
       return choice('toggleTheme', esc(theme.nom), card.themes.indexOf(theme.id) >= 0,
         { 'data-id': theme.id });
     }).join('');
@@ -5605,12 +5755,15 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
 
   function editor(state) {
     var step = state.editing.step;
-    var card = state.cards.find(function (other) { return other.id === state.editing.id; });
+    var card = store.editedCard(state);
+    var correcting = Boolean(state.editing.correction);
     return header(state.storageAvailable ? texts.saved : texts.notSaved) + progress(step)
-      + '<div class="corps">' + storageWarning(state) + textsToCheck(state, card)
+      + '<div class="corps">' + storageWarning(state)
+      + (correcting ? '<p class="aide">' + esc(fill(texts.review.correcting, { name: authorOf(review.shownItem(state)) })) + '</p>' : '')
+      + textsToCheck(state, card)
       + STEPS[step - 1](state, card) + '</div>'
       + footer(state,
-        button('previous', esc(step === 1 ? texts.nav.home : texts.nav.previous), { class: 'btn' })
+        button('previous', esc(step > 1 ? texts.nav.previous : correcting ? texts.review.backToRequest : texts.nav.home), { class: 'btn' })
         + (step === STEPS.length
           ? button('finish', esc(texts.nav.finish), { class: 'btn plein' })
           : button('next', esc(texts.nav.next), { class: 'btn plein' })));
@@ -5682,8 +5835,10 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
     return found ? found[3] + '/' + found[2] + '/' + found[1] : iso;
   }
 
+  function authorOf(item) { return (item && item.author) || texts.review.someone; }
+
   function byLine(item) {
-    return '<p class="aide">' + esc(fill(texts.review.by, { name: item.author || texts.review.someone, date: dayOf(item.date) })) + '</p>';
+    return '<p class="aide">' + esc(fill(texts.review.by, { name: authorOf(item), date: dayOf(item.date) })) + '</p>';
   }
 
   function failedNotice(text, action) {
@@ -5696,6 +5851,7 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
   }
 
   function notedName(item, decision) {
+    if (decision.corrected) return texts.review.noted.corrected;
     if (review.isDoubt(item)) return decision.accepted ? texts.check.good : texts.check.bad;
     return decision.accepted ? texts.review.noted.yes : texts.review.noted.no;
   }
@@ -5736,7 +5892,7 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
   }
 
   function fieldValue(state, item, field, value) {
-    if (value === undefined) return '<p class="aide">' + esc(texts.review.empty) + '</p>';
+    if (value === undefined || value === '') return '<p class="aide">' + esc(texts.review.empty) + '</p>';
     if (field === 'jeu') return dealPreview(value);
     if (field === 'mauvaisesReponses') {
       return '<ul>' + value.map(function (wrong) {
@@ -5747,18 +5903,18 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
     if (field === 'motsCles') return '<p>' + esc(value.join(', ')) + '</p>';
     if (field === 'themes') {
       return '<p>' + esc(value.map(function (id) {
-        var theme = state.library.themes.concat(item.themes).find(function (other) { return other.id === id; });
+        var theme = state.library.themes.concat(item.themes, state.proposedThemes).find(function (other) { return other.id === id; });
         return theme ? theme.nom : id;
       }).join(', ')) + '</p>';
     }
     return '<p class="libre">' + richText(value) + '</p>';
   }
 
-  function comparison(state, item, current) {
+  function comparison(state, item, current, card, name) {
     var t = texts.review;
-    var changes = review.compare(current, item.card);
+    var changes = review.compare(current, card);
     if (changes.length === 0) return '<p class="aide">' + esc(t.nothing) + '</p>';
-    return '<h2>' + esc(t.changes) + '</h2>' + changes.map(function (entry) {
+    return '<h2>' + esc(name) + '</h2>' + changes.map(function (entry) {
       return '<section class="bloc comparaison" data-changed="' + entry.field + '"><h3>' + esc(t.fields[entry.field]) + '</h3>'
         + '<div class="avant"><p class="repere">' + esc(t.before) + '</p>' + fieldValue(state, item, entry.field, entry.before) + '</div>'
         + '<div class="apres"><p class="repere">' + esc(t.after) + '</p>' + fieldValue(state, item, entry.field, entry.after) + '</div></section>';
@@ -5785,8 +5941,25 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
       }).join('')) + '</div>' + footer(state, button('goHome', esc(texts.settings.back), { class: 'btn large' }));
   }
 
+  // Ce que la personne a corrigé, puis la fiche qui sera acceptée.
+  function correctionContent(state, item, card) {
+    var t = texts.review;
+    var status = store.cardStatus(card);
+    return comparison(state, item, item.card, card, t.corrections)
+      + (status.complete ? '' : '<p class="alerte">' + esc(fill(t.unfinished, { what: statusLabel(status) })) + '</p>')
+      + '<details data-keep="whole"><summary>' + esc(t.corrected) + '</summary>' + cardTitle(card) + cardContent(card) + '</details>';
+  }
+
+  function correctionButtons(state, item, correction) {
+    var t = texts.review;
+    return review.canCorrect(state, item)
+      ? button('correct', esc(correction ? t.correctAgain : t.correct), { class: 'btn large' })
+        + (correction ? button('askDropCorrection', esc(t.drop), { class: 'btn lien large', 'data-number': item.number }) : '') : '';
+  }
+
   function requestContent(state, item) {
     var t = texts.review;
+    var correction = review.correctionOf(state, item);
     var situation = review.situation(state, item);
     var doubt = review.isDoubt(item);
     var current = review.currentCard(state, item);
@@ -5802,15 +5975,16 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
       + newThemes.map(function (theme) {
         return '<p class="aide">' + esc(fill(t.newTheme, { name: theme.nom })) + '</p>';
       }).join('')
-      + (item.type === 'changement' && current && !doubt
-        ? comparison(state, item, current) + '<details data-keep="whole"><summary>' + esc(t.whole) + '</summary>' + cardContent(item.card) + '</details>'
+      + (correction ? correctionContent(state, item, correction.card) : item.type === 'changement' && current && !doubt
+        ? comparison(state, item, current, item.card, t.changes) + '<details data-keep="whole"><summary>' + esc(t.whole) + '</summary>' + cardContent(item.card) + '</details>'
         : cardTitle(item.card) + tags(state, item.card) + cardContent(item.type === 'suppression' && current ? current : item.card))
+      + correctionButtons(state, item, correction)
       + '<div class="case"><label for="review-word">' + optionalLabel(fill(t.word, { name: item.author || t.someone })) + '</label>'
       + '<textarea' + attributes({ id: 'review-word', rows: 2, 'data-action': 'setWord', placeholder: t.wordExample })
       + '>\n' + esc(state.review.word) + '</textarea></div>'
       + '<div class="barre">' + button('refuse', esc(doubt ? texts.check.bad : t.refuse), { class: 'btn' })
-      + button('accept', esc(doubt ? texts.check.good : t.accept), {
-        class: 'btn plein', disabled: !review.canAccept(state, item),
+      + button('accept', esc(correction ? t.acceptCorrected : doubt ? texts.check.good : t.accept), {
+        class: 'btn plein', disabled: !review.canConfirm(state, item),
       }) + '</div>' + (review.decisionOf(state, item) ? button('undecide', esc(t.undo), { class: 'btn lien large' }) : '');
   }
 
@@ -5918,6 +6092,7 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
     var own = teaching.confirmWording(confirm) || classroom.confirmWording(confirm);
     if (own) return own;
     if (confirm.type === 'delete') return { title: t.removeTitle, text: t.removeText, action: t.remove };
+    if (confirm.type === 'correction') return { title: texts.review.dropTitle, text: texts.review.dropText, action: texts.review.dropAction };
     if (confirm.type === 'restore') {
       return { title: t.restoreTitle, text: fill(t.restoreText, { date: confirm.date }), action: t.restore };
     }
@@ -6480,7 +6655,9 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
     return Promise.all([remote().list(), refreshLibrary()]).then(function (results) {
       if (state.review.busy) return;
       setReview({ status: 'ready', items: review.toItems(results[0], state.access.level) });
-      quietly(review.settle(state));
+      var settled = review.settle(state);
+      quietly(settled);
+      if (settled.message) dispatch({ type: 'notifyProblem', message: settled.message });
     }, function () { setReview({ status: 'failed' }); });
   }
 
@@ -7079,6 +7256,8 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
       commit(review.open(state, Number(data.number)));
     },
     closeRequest: function () { dispatch({ type: 'setTab', tab: 'review' }); },
+    correct: function () { commit(review.correct(state)); },
+    askDropCorrection: function (data) { dispatch({ type: 'ask', confirm: { type: 'correction', number: Number(data.number) } }); },
     accept: function () { note(review.decide(state, true, newId())); },
     refuse: function () { note(review.decide(state, false, newId())); },
     undecide: function () { note(review.undecide(state)); },
@@ -7301,7 +7480,7 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
     clearError(errorField);
     if (field === 'question' || field === 'reponse') {
       app.querySelector('[data-similar]').innerHTML = views.similarNotice(state,
-        state.cards.find(function (card) { return card.id === state.editing.id; }));
+        store.editedCard(state));
     }
     if (!save()) draw(state);
   });
