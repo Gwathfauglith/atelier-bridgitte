@@ -894,7 +894,7 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
       earlierHidden: ' : déjà joués',
       names: {
         question: 'Question', answer: 'Réponse', why: 'Explication', auction: 'Enchères', mat: 'Tapis', seat: 'Joueur', hand: 'Cartes',
-        trick: 'Titre du pli', toPlay: 'À jouer', contract: 'Contrat',
+        trick: 'Titre du pli', toPlay: 'À jouer', contract: 'Contrat', points: 'Points',
       },
     },
     classes: {
@@ -4668,7 +4668,7 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
       var cards = (known ? deal.mains[seat].slice() : played).sort(function (a, b) { return order.indexOf(a) - order.indexOf(b); });
       return {
         seat: seat, known: known, cards: cards, role: seat === dummy ? 'dummy' : seat === player ? 'player' : null,
-        points: seat === player ? seating.shownPoints(deal) : null,
+        points: seat === player && seating.canShowPoints(deal) ? builder.totalPoints(deal.mains[seat]) : null,
       };
     }).filter(function (hand) { return hand.cards.length > 0; });
   }
@@ -4684,6 +4684,8 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
     var tooLong = cells.length / COLUMNS.length > MAX_ROUNDS[layout] || (Boolean(card.explication) && area.whySize === null);
     var common = {
       card: card, printed: printed, layout: layout, deal: deal, cells: cells, tricks: tricks, hands: handsOf(deal, tricks),
+      // Points du joueur : dès l'énoncé si la fiche les montre, sinon avec la réponse.
+      pointsAtStart: deal.points,
       contract: play.contractOf(deal.donneur, deal.encheres), played: play.playedCards(deal),
     };
     var question = Object.assign({ type: 'question', area: area, revealed: !printed && !tooLong, tooLong: tooLong }, common);
@@ -4728,7 +4730,7 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
 
   // Couleurs du fichier : les changer dans PowerPoint (Création > Variantes) recolore toutes les diapos.
   var PALETTE = {
-    dk1: '211C2B', lt1: 'FFFFFF', dk2: '655D74', lt2: 'EBE5FB', accent1: '4E35AE', accent2: '3D2A8C', accent3: '2E7D32',
+    dk1: '000000', lt1: 'FFFFFF', dk2: '655D74', lt2: 'EBE5FB', accent1: '4E35AE', accent2: '3D2A8C', accent3: '2E7D32',
     accent4: 'C9BFE0', accent5: 'E1F3E2', accent6: 'D4719A', hlink: '4E35AE', folHlink: '655D74',
   };
   var INK = 'tx1';
@@ -4760,11 +4762,19 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
     return '<a:solidFill>' + (/^[0-9A-F]{6}$/.test(color) ? '<a:srgbClr val="' + color + '"/>' : '<a:schemeClr val="' + color + '"/>') + '</a:solidFill>';
   }
 
+  // Calibri n'a pas ♠ ♥ ♦ ♣ : PowerPoint prendrait les émojis de Windows, où ♠ et ♣ sont violets quelle que soit la couleur demandée.
+  var SUIT_FONT = ['latin', 'ea', 'cs', 'sym'].map(function (kind) { return '<a:' + kind + ' typeface="Arial"/>'; }).join('');
+
   // `style` : { size, bold, color }.
   function run(text, style) {
+    var pieces = String(text).split(/([♠♥♦♣]+)/).filter(Boolean);
+    return (pieces.length ? pieces : ['']).map(function (piece) { return runOf(piece, style); }).join('');
+  }
+
+  function runOf(text, style) {
     var s = style || {};
     return '<a:r><a:rPr lang="fr-FR"' + (s.size ? ' sz="' + s.size * 100 + '"' : '') + (s.bold ? ' b="1"' : '') + ' dirty="0">'
-      + (s.color ? fill(s.color) : '') + '</a:rPr><a:t>' + escape(text) + '</a:t></a:r>';
+      + (s.color ? fill(s.color) : '') + (/[♠♥♦♣]/.test(text) ? SUIT_FONT : '') + '</a:rPr><a:t>' + escape(text) + '</a:t></a:r>';
   }
 
   function isRed(suit) { return suit === 'C' || suit === 'K'; }
@@ -4897,6 +4907,14 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
     return deal.vulnerabilite ? t.vulnerable.replace('{who}', t.sides[deal.vulnerabilite]) : '';
   }
 
+  // Points du joueur, à droite de son nom. Rend la forme à faire apparaître avec la réponse, s'il y en a une.
+  function drawPoints(draw, slide, hand, area, size) {
+    var shown = slide.pointsAtStart || slide.type === 'answer';
+    if (hand.points === null || !(shown || slide.revealed)) return [];
+    var id = draw.box(t.names.points, area, paragraph(run(t.points.replace('{n}', hand.points), { size: size, bold: true, color: PAPER }), { align: 'r' }), { margin: 0.05 });
+    return shown ? [] : [id];
+  }
+
   // Une seule main : des cartes en éventail sur un tapis.
   function drawFan(draw, slide, split) {
     var hand = slide.hands[0];
@@ -4918,19 +4936,20 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
         paragraph(run(card.slice(1), { size: 22, bold: true, color: color })) + paragraph(run(rules.SUIT_SYMBOLS[card[0]], { size: 22, color: color })),
         { fill: PAPER, round: 9000, margin: 0.07, top: true, turn: angle, shadow: true });
     });
-    var caption = [t.handOf.replace('{ofSeat}', texts.deal.ofSeat[hand.seat]), vulnerability(slide.deal), hand.points === null ? '' : t.points.replace('{n}', hand.points)];
-    draw.box(t.names.seat, [x + 0.2, TOP + 0.06, width - 0.4, 0.4], paragraph(run(caption.filter(Boolean).join('  ·  '), { size: 14, bold: true, color: PAPER })), { margin: 0.02 });
+    var caption = [t.handOf.replace('{ofSeat}', texts.deal.ofSeat[hand.seat]), vulnerability(slide.deal)];
+    draw.box(t.names.seat, [x + 0.2, TOP + 0.06, width - 1.6, 0.4], paragraph(run(caption.filter(Boolean).join('  ·  '), { size: 14, bold: true, color: PAPER })), { margin: 0.02 });
+    return drawPoints(draw, slide, hand, [x + width - 1.4, TOP + 0.06, 1.2, 0.4], 18);
   }
 
   // Un jeu écrit par couleur. Les cartes jouées sont en gris.
-  function drawHand(draw, hand, played, area, size) {
+  function drawHand(draw, slide, hand, area, size) {
+    var played = slide.played;
     var x = area[0];
     var y = area[1];
     var name = rules.SEAT_NAMES[hand.seat] + (hand.role ? ' (' + t.roles[hand.role] + ')' : '');
     draw.box(name, area, '', { fill: hand.known ? MAT : HIDDEN_MAT, round: 7000 });
     draw.box(t.names.seat, [x + 0.06, y + 0.02, area[2] - 0.12, 0.28], paragraph(run(name, { size: 14, bold: true, color: PAPER })
-      + (hand.known ? '' : run(' ' + t.played, { size: 13, color: PAPER }))
-      + (hand.points === null ? '' : run('  ' + t.points.replace('{n}', hand.points), { size: 13, color: PAPER }))), { margin: 0.05 });
+      + (hand.known ? '' : run(' ' + t.played, { size: 13, color: PAPER }))), { margin: 0.05 });
     draw.box(t.names.hand, [x + 0.05, y + 0.3, area[2] - 0.1, area[3] - 0.35], FAN_SUITS.map(function (suit) {
       var cards = hand.cards.filter(function (card) { return card[0] === suit; }).map(function (card) {
         var gone = played.indexOf(card) >= 0;
@@ -4939,6 +4958,7 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
       return paragraph(run(rules.SUIT_SYMBOLS[suit] + '  ', { size: size, bold: true, color: suitColor(suit) })
         + (cards || run(hand.known ? '–' : ' ', { size: size, color: SOFT })), { tight: true });
     }).join(''), { fill: PAPER, round: 6000, margin: 0.1 });
+    return drawPoints(draw, slide, hand, [x + area[2] - 0.8, y + 0.02, 0.76, 0.28], 14);
   }
 
   // Un pli comme à la table : quatre cartes en croix.
@@ -5012,10 +5032,12 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
     var x = LEFT + (FULL - width) / 2;
     var middle = x + (sides ? w + 0.12 : 0);
     var places = { N: [middle, y], O: [x, y + 0.85], E: [x + 2 * (w + 0.12), y + 0.85], S: [middle, y + h + 0.1] };
-    slide.hands.forEach(function (hand) { drawHand(draw, hand, slide.played, places[hand.seat].concat([w, h]), 18); });
+    var hidden = [];
+    slide.hands.forEach(function (hand) { hidden = hidden.concat(drawHand(draw, slide, hand, places[hand.seat].concat([w, h]), 18)); });
     // Sans la réponse en dessous, les enchères prennent toute la hauteur.
     var short = slide.cells.length / slides.COLUMNS.length <= 4;
     if (bidding) drawAuction(draw, slide.cells, [x + width - 3.75, y, 3.75, short ? 1.9 : slide.tooLong ? slides.BOTTOM - y : 3.3], 16, 0.235);
+    return hidden;
   }
 
   // Les jeux en ligne, puis les derniers plis.
@@ -5023,8 +5045,9 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
     var long = slide.cells.length / slides.COLUMNS.length > 4;
     var bidding = slide.cells.length > 0 && !long;
     var x = LEFT + (FULL - (slide.hands.length * 2.2 - 0.15 + (bidding ? 3.45 : 0))) / 2;
+    var hidden = [];
     slide.hands.forEach(function (hand) {
-      drawHand(draw, hand, slide.played, [x, 1.74, 2.05, 1.42], 15);
+      hidden = hidden.concat(drawHand(draw, slide, hand, [x, 1.74, 2.05, 1.42], 15));
       x += 2.2;
     });
     if (bidding) drawAuction(draw, slide.cells, [x, 1.74, 3.3, 1.42], 16, 0.28);
@@ -5038,6 +5061,7 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
       drawTrick(draw, trick, x, 3.28, width, 1.72);
       x += width + gap;
     });
+    return hidden;
   }
 
   function drawAnswerBox(draw, card, area, largest) {
@@ -5064,15 +5088,15 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
 
   function drawQuestion(draw, slide) {
     var dense = slide.layout === 'table' || slide.layout === 'tricks';
+    var hidden = [];
     drawTitle(draw, slide.card, dense);
     if (dense) {
       var info = contractRuns(slide);
       if (info) draw.box(t.names.contract, [LEFT, 1.34, FULL, 0.36], paragraph(info), { margin: 0.02 });
-      if (slide.layout === 'table') drawTable(draw, slide);
-      else drawTricks(draw, slide);
+      hidden = slide.layout === 'table' ? drawTable(draw, slide) : drawTricks(draw, slide);
     } else {
       var split = slide.cells.length > 0;
-      if (slide.layout === 'hand') drawFan(draw, slide, split);
+      if (slide.layout === 'hand') hidden = drawFan(draw, slide, split);
       if (split) {
         var tall = slide.area.tallAuction;
         var alone = slide.layout === 'text' && slide.tooLong;
@@ -5082,7 +5106,7 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
         drawAuction(draw, slide.cells, area, 18, 0.235);
       }
     }
-    return slide.revealed ? drawAnswer(draw, slide) : [];
+    return slide.revealed ? drawAnswer(draw, slide).concat(hidden) : [];
   }
 
   // ------------------------------------------------------------- réponse sur sa propre diapo
@@ -5094,7 +5118,7 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
     var y = area[1];
     slide.hands.forEach(function (hand, index) {
       var alone = slide.hands.length === 1;
-      drawHand(draw, hand, slide.played, [area[0] + (index % 2) * (half + gap), y + Math.floor(index / 2) * 1.54, alone ? area[2] : half, 1.42], 15);
+      drawHand(draw, slide, hand, [area[0] + (index % 2) * (half + gap), y + Math.floor(index / 2) * 1.54, alone ? area[2] : half, 1.42], 15);
     });
     y += Math.ceil(slide.hands.length / 2) * 1.54;
     if (slide.layout === 'tricks') {
@@ -5159,13 +5183,16 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
     return '<a:p><a:fld id="{B6F15528-21DE-4FAA-801E-634DDDAF4B2B}" type="slidenum"><a:rPr lang="fr-FR"/><a:t>' + number + '</a:t></a:fld></a:p>';
   }
 
+  // La diapo pousse la précédente vers la gauche. Pas de fondu : les jeux, au même endroit, se mélangeraient.
+  var PUSH = '<p:transition spd="med"><p:push dir="l"/></p:transition>';
+
   function slideXml(slide, number) {
     var draw = canvas();
     var hidden = [];
     if (slide.type === 'answer') drawAnswerSlide(draw, slide);
     else hidden = drawQuestion(draw, slide);
     draw.placeholder('sldNum', 12, numberField(number));
-    return HEAD + '<p:sld ' + NS + '><p:cSld><p:spTree>' + GROUP + draw.xml() + '</p:spTree></p:cSld>' + SAME_COLORS + animation(hidden) + '</p:sld>';
+    return HEAD + '<p:sld ' + NS + '><p:cSld><p:spTree>' + GROUP + draw.xml() + '</p:spTree></p:cSld>' + SAME_COLORS + (slide.printed ? '' : PUSH) + animation(hidden) + '</p:sld>';
   }
 
   function notesXml(slide) {
