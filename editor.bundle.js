@@ -861,6 +861,42 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
         tooMany: 'Un deck contient 500 fiches au plus.',
       },
     },
+    // Diaporama d'un deck, et choix avant de le télécharger.
+    slides: {
+      open: 'PowerPoint',
+      title: 'Télécharger en PowerPoint',
+      help: 'Une diapo par fiche, dans l’ordre du deck. Tu pourras tout modifier dans PowerPoint.',
+      screen: 'Pour projeter',
+      screenHelp: 'La réponse et l’explication apparaissent au clic.',
+      paper: 'Pour imprimer',
+      paperHelp: 'Les questions seules, sans les réponses.',
+      making: 'Je prépare le fichier…',
+      done: '« {name} » est dans tes téléchargements.',
+      doneSome: '« {name} » est dans tes téléchargements, sans {n} fiche(s) introuvable(s).',
+      failed: 'Le fichier n’a pas pu être préparé. Réessaie.',
+      unnamedFile: 'Deck de Bridgitte',
+      printedFile: ' (à imprimer)',
+      answer: 'Réponse :',
+      why: 'Pourquoi ?',
+      handOf: 'Main {ofSeat}',
+      vulnerable: 'Vulnérables : {who}',
+      sides: { personne: 'personne', NS: 'Nord-Sud', EO: 'Est-Ouest', tous: 'tous' },
+      points: '{n} HL',
+      roles: { dummy: 'le mort', player: 'toi' },
+      played: 'a joué',
+      contract: 'Contrat :',
+      by: 'par {seat}',
+      trick: 'Pli {n}',
+      leads: '{seat} entame',
+      starts: '{seat} commence',
+      earlier: 'Plis 1 à {n}',
+      score: ' : Nord-Sud {ns}, Est-Ouest {eo}',
+      earlierHidden: ' : déjà joués',
+      names: {
+        question: 'Question', answer: 'Réponse', why: 'Explication', auction: 'Enchères', mat: 'Tapis', seat: 'Joueur', hand: 'Cartes',
+        trick: 'Titre du pli', toPlay: 'À jouer', contract: 'Contrat',
+      },
+    },
     classes: {
       tab: 'Classes',
       title: 'Mes classes',
@@ -4454,6 +4490,794 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
   return Object.assign({}, logic, { cardIds: logic.valid, others: others, create: create, copy: copy, content: content, receive: receive });
 });
 
+// Archive ZIP faite dans le navigateur, sans bibliothèque. Les noms et les textes sont en UTF-8.
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else root.AtelierZip = factory();
+})(typeof window !== 'undefined' ? window : this, function () {
+  var STORED = 0;
+  var DEFLATED = 8;
+  var UTF8_NAMES = 0x800;
+  var FIRST_DATE = 0x21; // 1er janvier 1980 : le même contenu donne toujours le même fichier.
+
+  var crcTable = [];
+  for (var n = 0; n < 256; n += 1) {
+    var value = n;
+    for (var bit = 0; bit < 8; bit += 1) value = value & 1 ? 0xEDB88320 ^ (value >>> 1) : value >>> 1;
+    crcTable.push(value >>> 0);
+  }
+
+  function crc32(bytes) {
+    var crc = 0xFFFFFFFF;
+    for (var i = 0; i < bytes.length; i += 1) crc = crcTable[(crc ^ bytes[i]) & 255] ^ (crc >>> 8);
+    return (crc ^ 0xFFFFFFFF) >>> 0;
+  }
+
+  // Un navigateur ancien ne sait pas compresser : le fichier est seulement plus gros.
+  function deflate(bytes) {
+    var stream;
+    try {
+      stream = new CompressionStream('deflate-raw');
+    } catch (error) {
+      return Promise.resolve({ method: STORED, bytes: bytes });
+    }
+    return new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer().then(function (buffer) {
+      return { method: DEFLATED, bytes: new Uint8Array(buffer) };
+    });
+  }
+
+  // `fields` : [taille en octets, valeur], à la suite.
+  function record(fields) {
+    var view = new DataView(new ArrayBuffer(fields.reduce(function (sum, field) { return sum + field[0]; }, 0)));
+    var at = 0;
+    fields.forEach(function (field) {
+      if (field[0] === 2) view.setUint16(at, field[1], true);
+      else view.setUint32(at, field[1], true);
+      at += field[0];
+    });
+    return new Uint8Array(view.buffer);
+  }
+
+  // `files` : { nom: texte }, dans l'ordre. Promesse de l'archive (Blob).
+  function build(files, type) {
+    var encoder = new TextEncoder();
+    return Promise.all(Object.keys(files).map(function (name) {
+      var content = encoder.encode(files[name]);
+      return deflate(content).then(function (packed) {
+        return { name: encoder.encode(name), packed: packed, size: content.length, crc: crc32(content) };
+      });
+    })).then(function (entries) {
+      var body = [];
+      var directory = [];
+      var offset = 0;
+      var directorySize = 0;
+      entries.forEach(function (entry) {
+        var common = [[2, 20], [2, UTF8_NAMES], [2, entry.packed.method], [2, 0], [2, FIRST_DATE], [4, entry.crc],
+          [4, entry.packed.bytes.length], [4, entry.size], [2, entry.name.length], [2, 0]];
+        var local = record([[4, 0x04034b50]].concat(common));
+        var central = record([[4, 0x02014b50], [2, 20]].concat(common, [[2, 0], [2, 0], [2, 0], [4, 0], [4, offset]]));
+        body.push(local, entry.name, entry.packed.bytes);
+        directory.push(central, entry.name);
+        offset += local.length + entry.name.length + entry.packed.bytes.length;
+        directorySize += central.length + entry.name.length;
+      });
+      var end = record([[4, 0x06054b50], [2, 0], [2, 0], [2, entries.length], [2, entries.length], [4, directorySize], [4, offset], [2, 0]]);
+      return new Blob(body.concat(directory, [end]), { type: type });
+    });
+  }
+
+  return { build: build };
+});
+
+// Ce que contient chaque diapo d'un deck (logique pure). Le dessin est dans pptx.js. Longueurs en pouces, textes en points.
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) {
+    module.exports = factory(require('./content-rules.js'), require('./auction.js'), require('./deal-builder.js'), require('./play.js'),
+      require('./seating.js'));
+  } else {
+    root.AtelierSlides = factory(root.ContentRules, root.AtelierAuction, root.AtelierDealBuilder, root.AtelierPlay, root.AtelierSeating);
+  }
+})(typeof window !== 'undefined' ? window : this, function (rules, auction, builder, play, seating) {
+  // Colonnes d'un tableau d'enchères et des jeux en ligne, comme dans l'app.
+  var COLUMNS = ['O', 'N', 'E', 'S'];
+  // Tours d'enchères qui laissent la place de la réponse ; au-delà, elle va sur la diapo suivante.
+  var MAX_ROUNDS = { text: 11, hand: 11, table: 8, tricks: 4 };
+  // Au-delà, le tableau prend toute la hauteur, à droite.
+  var SHORT_AUCTION = 4;
+  var TRICKS_SHOWN = 6;
+  var BOTTOM = 6.95;
+  var GAP = 0.12;
+  // Cadre de l'explication sur une diapo de réponse, à côté du rappel du jeu.
+  var WHY_SIZES = [20, 18, 16, 14, 13, 12, 11, 10, 9, 8];
+  var WHY_AREA = { width: 7.4, height: 4.25 };
+  var WHY_WIDE = 12.1;
+
+  // Lignes d'un texte dans un cadre. Largeur d'une lettre volontairement un peu forte : mieux vaut un texte plus petit que coupé.
+  function lineCount(text, width, size, bold) {
+    var perLine = Math.max(1, Math.floor((width - 0.5) / (size / 72 * (bold ? 0.54 : 0.5))));
+    return String(text).split('\n').reduce(function (sum, line) { return sum + Math.max(1, Math.ceil(line.length / perLine)); }, 0);
+  }
+
+  function textHeight(text, width, size, bold) {
+    return lineCount(text, width, size, bold) * size / 72 * 1.2 + 0.12;
+  }
+
+  // La plus grande taille qui tient, sinon null.
+  function fitText(text, width, height, sizes, bold) {
+    var found = sizes.find(function (size) { return textHeight(text, width, size, bold) <= height; });
+    return found === undefined ? null : found;
+  }
+
+  // Cases du tableau : vides avant le donneur, « ? » pour l'enchère à trouver.
+  function auctionCells(deal, asking) {
+    if (deal.encheres.length === 0) return [];
+    var cells = [];
+    for (var i = Math.max(0, COLUMNS.indexOf(deal.donneur)); i > 0; i -= 1) cells.push('');
+    cells = cells.concat(deal.encheres);
+    if (asking && !auction.isAuctionOver(deal.encheres)) cells.push('?');
+    while (cells.length % COLUMNS.length) cells.push('');
+    return cells;
+  }
+
+  function layoutOf(deal) {
+    if (play.playedCards(deal).length > 0) return 'tricks';
+    var hands = rules.SEATS.filter(function (seat) { return deal.mains[seat].length > 0; }).length;
+    return hands === 0 ? 'text' : hands === 1 ? 'hand' : 'table';
+  }
+
+  // Cadres de la réponse et de l'explication. `whySize` null : l'explication ne tient pas.
+  function answerArea(card, layout, cells) {
+    var dense = layout === 'table' || layout === 'tricks';
+    var tall = !dense && cells.length / COLUMNS.length > SHORT_AUCTION;
+    var width = tall ? 7.5 : 12.1;
+    var top = dense ? 5.14 : layout === 'hand' || (cells.length > 0 && !tall) ? 4.35 : tall ? 1.75 : 2.3;
+    var height = dense ? 0.62 : 0.85;
+    var whyTop = top + height + GAP;
+    var room = BOTTOM - whyTop;
+    var why = 'Pourquoi ? ' + (card.explication || '');
+    var size = fitText(why, width, room, dense ? [18, 16] : [20, 18, 16]);
+    return {
+      top: top, width: width, height: height, whyTop: whyTop, whySize: size, tallAuction: tall,
+      whyHeight: size === null ? 0.6 : Math.min(room, Math.max(textHeight(why, width, size) + 0.28, dense ? 1.1 : 1.3)),
+    };
+  }
+
+  function tricksOf(deal) {
+    var tricks = play.analyse(deal).tricks.map(function (trick, index) {
+      var first = trick.cards[0].seat;
+      return {
+        number: index + 1, first: first, winner: trick.winner, cards: trick.cards,
+        next: trick.cards.length < play.TRICK_SIZE && first !== null ? play.seatAfter(first, trick.cards.length) : null,
+      };
+    });
+    var cut = Math.max(0, tricks.length - TRICKS_SHOWN);
+    return { all: tricks, earlier: tricks.slice(0, cut), shown: tricks.slice(cut) };
+  }
+
+  // Cartes montrées d'un joueur : sa main entière, sinon les seules cartes qu'il a jouées.
+  function handsOf(deal, tricks) {
+    var player = seating.playerOf(deal);
+    var dummy = seating.dummyOf(deal);
+    var order = builder.deck();
+    return COLUMNS.map(function (seat) {
+      var known = deal.mains[seat].length > 0;
+      var played = [];
+      tricks.all.forEach(function (trick) {
+        trick.cards.forEach(function (one) { if (one.seat === seat) played.push(one.card); });
+      });
+      var cards = (known ? deal.mains[seat].slice() : played).sort(function (a, b) { return order.indexOf(a) - order.indexOf(b); });
+      return {
+        seat: seat, known: known, cards: cards, role: seat === dummy ? 'dummy' : seat === player ? 'player' : null,
+        points: seat === player ? seating.shownPoints(deal) : null,
+      };
+    }).filter(function (hand) { return hand.cards.length > 0; });
+  }
+
+  // Une fiche donne une diapo : l'énoncé, puis la réponse au clic. Si tout ne tient pas, l'énoncé entier prend la première diapo et la
+  // réponse la suivante, avec le rappel du jeu. Ni l'un ni l'autre n'est jamais coupé en deux : le texte rétrécit.
+  function slidesOf(card, printed) {
+    var deal = builder.fromAppDeal(card.jeu);
+    var layout = layoutOf(deal);
+    var cells = auctionCells(deal, layout !== 'tricks');
+    var tricks = tricksOf(deal);
+    var area = answerArea(card, layout, cells);
+    var tooLong = cells.length / COLUMNS.length > MAX_ROUNDS[layout] || (Boolean(card.explication) && area.whySize === null);
+    var common = {
+      card: card, printed: printed, layout: layout, deal: deal, cells: cells, tricks: tricks, hands: handsOf(deal, tricks),
+      contract: play.contractOf(deal.donneur, deal.encheres), played: play.playedCards(deal),
+    };
+    var question = Object.assign({ type: 'question', area: area, revealed: !printed && !tooLong, tooLong: tooLong }, common);
+    if (printed || !tooLong) return [question];
+    var width = layout === 'text' && cells.length === 0 ? WHY_WIDE : WHY_AREA.width;
+    return [question, Object.assign({ type: 'answer', width: width }, common)];
+  }
+
+  // `options.printed` : à distribuer, sans la réponse.
+  function build(cards, options) {
+    return cards.reduce(function (all, card) { return all.concat(slidesOf(card, Boolean(options && options.printed))); }, []);
+  }
+
+  return {
+    COLUMNS: COLUMNS, WHY_SIZES: WHY_SIZES, WHY_AREA: WHY_AREA, BOTTOM: BOTTOM,
+    build: build, fitText: fitText, textHeight: textHeight,
+  };
+});
+
+// Dessine les diapos de slides.js et fabrique les fichiers d'un .pptx (logique pure). Longueurs en pouces, textes en points.
+// Le format est strict : après toute modification, ouvrir un vrai fichier dans PowerPoint.
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) {
+    module.exports = factory(require('./content-rules.js'), require('./auction.js'), require('./slides.js'), require('./texts.js'), require('./zip.js'));
+  } else {
+    root.AtelierPptx = factory(root.ContentRules, root.AtelierAuction, root.AtelierSlides, root.AtelierTexts, root.AtelierZip);
+  }
+})(typeof window !== 'undefined' ? window : this, function (rules, auction, slides, texts, zip) {
+  var t = texts.slides;
+  var MIME = 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
+  var HEAD = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
+  var NS = 'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" '
+    + 'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" '
+    + 'xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"';
+  var REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/';
+  var PART = 'application/vnd.openxmlformats-officedocument.presentationml.';
+  var THEME_TYPE = 'application/vnd.openxmlformats-officedocument.theme+xml';
+  var WIDTH = 13.333;
+  var LEFT = 0.6;
+  var FULL = 12.1;
+  var TOP = 1.75;
+
+  // Couleurs du fichier : les changer dans PowerPoint (Création > Variantes) recolore toutes les diapos.
+  var PALETTE = {
+    dk1: '211C2B', lt1: 'FFFFFF', dk2: '655D74', lt2: 'EBE5FB', accent1: '4E35AE', accent2: '3D2A8C', accent3: '2E7D32',
+    accent4: 'C9BFE0', accent5: 'E1F3E2', accent6: 'D4719A', hlink: '4E35AE', folHlink: '655D74',
+  };
+  var INK = 'tx1';
+  var SOFT = 'tx2';
+  var PAPER = 'bg1';
+  var PALE = 'bg2';
+  var PURPLE = 'accent1';
+  var MAT = 'accent2';
+  var GREEN = 'accent3';
+  var GREEN_PALE = 'accent5';
+  var PINK = 'accent6';
+  var RED = 'B3261E';
+  var WINNER = 'FBD3E2';
+  var HIDDEN_MAT = '8A7FA8';
+  var FAN_SUITS = ['P', 'C', 'T', 'K']; // Rouges et noires alternées, comme dans une main tenue.
+
+  // ------------------------------------------------------------- XML
+
+  function emu(inches) { return Math.round(inches * 914400); }
+
+  // Les caractères de contrôle rendraient le fichier illisible.
+  function escape(text) {
+    return String(text).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g, '')
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+
+  function fill(color) {
+    if (!color) return '<a:noFill/>';
+    return '<a:solidFill>' + (/^[0-9A-F]{6}$/.test(color) ? '<a:srgbClr val="' + color + '"/>' : '<a:schemeClr val="' + color + '"/>') + '</a:solidFill>';
+  }
+
+  // `style` : { size, bold, color }.
+  function run(text, style) {
+    var s = style || {};
+    return '<a:r><a:rPr lang="fr-FR"' + (s.size ? ' sz="' + s.size * 100 + '"' : '') + (s.bold ? ' b="1"' : '') + ' dirty="0">'
+      + (s.color ? fill(s.color) : '') + '</a:rPr><a:t>' + escape(text) + '</a:t></a:r>';
+  }
+
+  function isRed(suit) { return suit === 'C' || suit === 'K'; }
+
+  function suitColor(suit) { return isRed(suit) ? RED : INK; }
+
+  // Enchères remises en forme et couleurs en rouge, comme dans l'app.
+  function plain(text) {
+    return auction.splitBids(String(text)).map(function (part) {
+      return typeof part === 'string' ? part : part.bid || rules.SUIT_SYMBOLS[part.suit];
+    }).join('');
+  }
+
+  function rich(text, style) {
+    return plain(text).split('\n').map(function (line) {
+      return line.split(/([♥♦])/).filter(Boolean).map(function (piece) {
+        return run(piece, /[♥♦]/.test(piece) ? Object.assign({}, style, { color: RED }) : style);
+      }).join('');
+    }).join('<a:br><a:rPr lang="fr-FR"' + (style && style.size ? ' sz="' + style.size * 100 + '"' : '') + '/></a:br>');
+  }
+
+  // `options` : { align: 'l' | 'ctr' | 'r', tight }.
+  function paragraph(runs, options) {
+    var o = options || {};
+    return '<a:p><a:pPr algn="' + (o.align || 'l') + '">' + (o.tight ? '<a:lnSpc><a:spcPct val="88000"/></a:lnSpc>' : '') + '</a:pPr>' + runs + '</a:p>';
+  }
+
+  function centered(runs) { return paragraph(runs, { align: 'ctr' }); }
+
+  function cardText(card) { return card.slice(1) + rules.SUIT_SYMBOLS[card[0]]; }
+
+  function frameXml(area) {
+    return '<a:off x="' + emu(area[0]) + '" y="' + emu(area[1]) + '"/><a:ext cx="' + emu(area[2]) + '" cy="' + emu(area[3]) + '"/>';
+  }
+
+  // ------------------------------------------------------------- formes
+
+  var SHADOW = '<a:effectLst><a:outerShdw blurRad="50800" dist="19050" dir="10800000" algn="r" rotWithShape="0">'
+    + '<a:srgbClr val="000000"><a:alpha val="35000"/></a:srgbClr></a:outerShdw></a:effectLst>';
+
+  // Une diapo en cours de dessin.
+  function canvas() {
+    var id = 1;
+    var shapes = [];
+
+    // `area` : [x, y, largeur, hauteur]. `o` : { fill, line, round, margin, top, turn, shadow }. Rend le numéro de la forme.
+    function box(name, area, body, options) {
+      var o = options || {};
+      id += 1;
+      shapes.push('<p:sp><p:nvSpPr><p:cNvPr id="' + id + '" name="' + escape(name) + '"/><p:cNvSpPr' + (o.fill || o.line ? '' : ' txBox="1"') + '/><p:nvPr/></p:nvSpPr>'
+        + '<p:spPr><a:xfrm' + (o.turn ? ' rot="' + Math.round(o.turn * 60000) + '"' : '') + '>' + frameXml(area) + '</a:xfrm>'
+        + '<a:prstGeom prst="' + (o.round ? 'roundRect' : 'rect') + '"><a:avLst>' + (o.round ? '<a:gd name="adj" fmla="val ' + o.round + '"/>' : '')
+        + '</a:avLst></a:prstGeom>' + fill(o.fill) + '<a:ln' + (o.line ? ' w="15875"' : '') + '>' + fill(o.line) + '</a:ln>' + (o.shadow ? SHADOW : '') + '</p:spPr>'
+        + '<p:txBody>' + bodyProperties(o) + '<a:lstStyle/>' + (body || '<a:p><a:endParaRPr lang="fr-FR"/></a:p>') + '</p:txBody></p:sp>');
+      return id;
+    }
+
+    function bodyProperties(o) {
+      var margin = emu(o.margin === undefined ? 0.08 : o.margin);
+      return '<a:bodyPr wrap="square" lIns="' + margin + '" rIns="' + margin + '" tIns="' + emu(0.04) + '" bIns="' + emu(0.04)
+        + '" anchor="' + (o.top ? 't' : 'ctr') + '"><a:normAutofit/></a:bodyPr>';
+    }
+
+    // Élément repris du modèle (question, numéro), déplacé si `area` est donné.
+    function placeholder(type, index, body, area) {
+      id += 1;
+      shapes.push('<p:sp><p:nvSpPr><p:cNvPr id="' + id + '" name="' + type + '"/><p:cNvSpPr><a:spLocks noGrp="1"/></p:cNvSpPr><p:nvPr><p:ph type="' + type + '"'
+        + (index ? ' idx="' + index + '"' : '') + '/></p:nvPr></p:nvSpPr>' + (area ? '<p:spPr><a:xfrm>' + frameXml(area) + '</a:xfrm></p:spPr>' : '<p:spPr/>')
+        + '<p:txBody><a:bodyPr/><a:lstStyle/>' + body + '</p:txBody></p:sp>');
+    }
+
+    // Tableau d'enchères. `size` : taille des enchères.
+    function auctionTable(cells, x, y, width, rowHeight, size) {
+      var columns = slides.COLUMNS;
+      var rows = [columns.map(function (seat) { return cell(run(rules.SEAT_NAMES[seat], { size: Math.min(14, size - 2), bold: true, color: PAPER }), MAT); })];
+      for (var i = 0; i < cells.length; i += columns.length) {
+        rows.push(cells.slice(i, i + columns.length).map(function (bid) { return cell(bidRuns(bid, size, width / columns.length), PALE); }));
+      }
+      id += 1;
+      shapes.push('<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="' + id + '" name="' + t.names.auction + '"/><p:cNvGraphicFramePr><a:graphicFrameLocks noGrp="1"/>'
+        + '</p:cNvGraphicFramePr><p:nvPr/></p:nvGraphicFramePr><p:xfrm>' + frameXml([x, y, width, rowHeight * rows.length]) + '</p:xfrm>'
+        + '<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/table"><a:tbl><a:tblPr firstRow="1"/><a:tblGrid>'
+        + columns.map(function () { return '<a:gridCol w="' + emu(width / columns.length) + '"/>'; }).join('') + '</a:tblGrid>'
+        + rows.map(function (row) { return '<a:tr h="' + emu(rowHeight) + '">' + row.join('') + '</a:tr>'; }).join('')
+        + '</a:tbl></a:graphicData></a:graphic></p:graphicFrame>');
+    }
+
+    return { box: box, placeholder: placeholder, auctionTable: auctionTable, xml: function () { return shapes.join(''); } };
+  }
+
+  function bidRuns(bid, size, width) {
+    if (bid === '') return '<a:endParaRPr lang="fr-FR" sz="1000"/>';
+    if (bid === 'passe') return run(plain(bid), { size: size - 2, color: SOFT });
+    // « Surcontre » est long : plus petit, il reste sur une ligne.
+    return rich(bid, { size: /X/.test(bid) ? Math.min(13, size - 1, Math.floor(width * 13.5)) : size, bold: true, color: INK });
+  }
+
+  function cell(runs, color) {
+    return '<a:tc><a:txBody><a:bodyPr/><a:lstStyle/>' + centered(runs) + '</a:txBody><a:tcPr marL="18288" marR="18288" marT="9144" marB="9144" anchor="ctr">'
+      + ['L', 'R', 'T', 'B'].map(function (side) { return '<a:ln' + side + ' w="19050">' + fill(PAPER) + '</a:ln' + side + '>'; }).join('') + fill(color) + '</a:tcPr></a:tc>';
+  }
+
+  // Enchères dans un cadre : lignes et lettres plus petites si elles sont longues, puis plusieurs tableaux côte à côte.
+  // `smallest` : hauteur de la plus petite ligne permise.
+  function drawAuction(draw, cells, area, size, smallest) {
+    var columns = slides.COLUMNS.length;
+    var rounds = cells.length / columns;
+    var perTable = Math.max(1, Math.floor(area[3] / smallest + 0.001) - 1);
+    var count = Math.ceil(rounds / perTable);
+    var rows = Math.ceil(rounds / count);
+    var gap = 0.2;
+    var width = (area[2] - gap * (count - 1)) / count;
+    var rowHeight = Math.min(0.48, area[3] / (rows + 1));
+    for (var i = 0; i < count; i += 1) {
+      draw.auctionTable(cells.slice(i * rows * columns, (i + 1) * rows * columns), area[0] + i * (width + gap), area[1], width, rowHeight,
+        Math.min(size, Math.floor((rowHeight - 0.02) * 60)));
+    }
+  }
+
+  // ------------------------------------------------------------- question
+
+  function drawTitle(draw, card, dense) {
+    var area = dense ? [LEFT, 0.25, FULL, 1.08] : [LEFT, 0.35, FULL, 1.25];
+    var sizes = dense ? [28, 24, 20, 18, 16, 14, 12] : [32, 28, 24, 20, 18, 16, 14, 12];
+    var size = slides.fitText(card.question, FULL, area[3], sizes, true) || sizes[sizes.length - 1];
+    draw.placeholder('title', 0, '<a:p>' + rich(card.question, { size: size }) + '</a:p>', dense ? area : null);
+  }
+
+  function vulnerability(deal) {
+    return deal.vulnerabilite ? t.vulnerable.replace('{who}', t.sides[deal.vulnerabilite]) : '';
+  }
+
+  // Une seule main : des cartes en éventail sur un tapis.
+  function drawFan(draw, slide, split) {
+    var hand = slide.hands[0];
+    var width = split ? 7.5 : 9.6;
+    var x = split ? LEFT : (WIDTH - width) / 2;
+    draw.box(t.names.mat, [x, TOP, width, 2.15], '', { fill: MAT, round: 8000 });
+    var cards = [];
+    FAN_SUITS.forEach(function (suit) { cards = cards.concat(hand.cards.filter(function (card) { return card[0] === suit; })); });
+    var cardWidth = split ? 0.92 : 1;
+    var step = Math.min(split ? 0.5 : 0.68, (width - 0.5 - cardWidth) / Math.max(1, cards.length - 1));
+    var turn = split ? 1.1 : 0.9;
+    var radius = step / (turn * Math.PI / 180);
+    var first = x + (width - cardWidth - step * (cards.length - 1)) / 2;
+    cards.forEach(function (card, index) {
+      var angle = (index - (cards.length - 1) / 2) * turn;
+      var drop = radius * (1 - Math.cos(angle * Math.PI / 180));
+      var color = suitColor(card[0]);
+      draw.box(cardText(card), [first + index * step, TOP + 0.5 + drop, cardWidth, 1.36],
+        paragraph(run(card.slice(1), { size: 22, bold: true, color: color })) + paragraph(run(rules.SUIT_SYMBOLS[card[0]], { size: 22, color: color })),
+        { fill: PAPER, round: 9000, margin: 0.07, top: true, turn: angle, shadow: true });
+    });
+    var caption = [t.handOf.replace('{ofSeat}', texts.deal.ofSeat[hand.seat]), vulnerability(slide.deal), hand.points === null ? '' : t.points.replace('{n}', hand.points)];
+    draw.box(t.names.seat, [x + 0.2, TOP + 0.06, width - 0.4, 0.4], paragraph(run(caption.filter(Boolean).join('  ·  '), { size: 14, bold: true, color: PAPER })), { margin: 0.02 });
+  }
+
+  // Un jeu écrit par couleur. Les cartes jouées sont en gris.
+  function drawHand(draw, hand, played, area, size) {
+    var x = area[0];
+    var y = area[1];
+    var name = rules.SEAT_NAMES[hand.seat] + (hand.role ? ' (' + t.roles[hand.role] + ')' : '');
+    draw.box(name, area, '', { fill: hand.known ? MAT : HIDDEN_MAT, round: 7000 });
+    draw.box(t.names.seat, [x + 0.06, y + 0.02, area[2] - 0.12, 0.28], paragraph(run(name, { size: 14, bold: true, color: PAPER })
+      + (hand.known ? '' : run(' ' + t.played, { size: 13, color: PAPER }))
+      + (hand.points === null ? '' : run('  ' + t.points.replace('{n}', hand.points), { size: 13, color: PAPER }))), { margin: 0.05 });
+    draw.box(t.names.hand, [x + 0.05, y + 0.3, area[2] - 0.1, area[3] - 0.35], FAN_SUITS.map(function (suit) {
+      var cards = hand.cards.filter(function (card) { return card[0] === suit; }).map(function (card) {
+        var gone = played.indexOf(card) >= 0;
+        return run(card.slice(1) + ' ', { size: size, bold: !gone, color: !gone ? INK : hand.known ? HIDDEN_MAT : SOFT });
+      }).join('');
+      return paragraph(run(rules.SUIT_SYMBOLS[suit] + '  ', { size: size, bold: true, color: suitColor(suit) })
+        + (cards || run(hand.known ? '–' : ' ', { size: size, color: SOFT })), { tight: true });
+    }).join(''), { fill: PAPER, round: 6000, margin: 0.1 });
+  }
+
+  // Un pli comme à la table : quatre cartes en croix.
+  function drawTrick(draw, trick, x, y, width, height) {
+    var live = trick.cards.length < slides.COLUMNS.length;
+    draw.box(t.trick.replace('{n}', trick.number), [x, y, width, height], '', { fill: live ? PURPLE : MAT, line: live ? PINK : null, round: 7000 });
+    var starts = trick.first === null ? '' : ' · ' + (trick.number === 1 ? t.leads : t.starts).replace('{seat}', rules.SEAT_NAMES[trick.first]);
+    draw.box(t.names.trick, [x + 0.04, y + 0.02, width - 0.08, 0.27], centered(run(t.trick.replace('{n}', trick.number), { size: 13, bold: true, color: PAPER })
+      + run(starts, { size: 12, color: PAPER })), { margin: 0 });
+    if (trick.first === null) return drawLooseTrick(draw, trick, x, y, width);
+    var w = 0.62;
+    var h = 0.33;
+    var label = 0.19;
+    var middle = x + width / 2 - w / 2;
+    var top = y + 0.25 + label;
+    var places = {
+      N: { card: [middle, top], label: [middle, top - label, w, label] },
+      O: { card: [x + 0.06 + label, top + h + 0.03], label: [x + 0.06, top + h + 0.03, label, h] },
+      E: { card: [x + width - 0.06 - label - w, top + h + 0.03], label: [x + width - 0.06 - label, top + h + 0.03, label, h] },
+      S: { card: [middle, top + 2 * h + 0.06], label: [middle, top + 3 * h + 0.06, w, label] },
+    };
+    rules.SEATS.forEach(function (seat) {
+      var played = trick.cards.find(function (one) { return one.seat === seat; });
+      draw.box(t.names.seat, places[seat].label, centered(run(seat, { size: 11, bold: true, color: PAPER })), { margin: 0 });
+      if (!played && trick.next !== seat) return;
+      var wins = trick.winner === seat;
+      draw.box(played ? cardText(played.card) : t.names.toPlay, places[seat].card.concat([w, h]),
+        centered(played ? run(cardText(played.card), { size: 17, bold: true, color: suitColor(played.card[0]) }) : run('?', { size: 17, bold: true, color: PURPLE })),
+        { fill: wins ? WINNER : PAPER, line: wins ? PINK : null, round: 16000, margin: 0 });
+    });
+  }
+
+  // On ne sait pas qui a joué quoi : les cartes à la suite.
+  function drawLooseTrick(draw, trick, x, y, width) {
+    var w = (width - 0.12) / slides.COLUMNS.length;
+    trick.cards.forEach(function (one, index) {
+      draw.box(cardText(one.card), [x + 0.06 + index * w + 0.01, y + 0.75, w - 0.02, 0.4],
+        centered(run(cardText(one.card), { size: 14, bold: true, color: suitColor(one.card[0]) })), { fill: PAPER, round: 16000, margin: 0 });
+    });
+  }
+
+  function contractRuns(slide) {
+    var soft = { size: 16, color: SOFT };
+    var strong = { size: 16, bold: true, color: INK };
+    var parts = [];
+    if (slide.contract) {
+      parts.push(run(t.contract + ' ', { size: 16, bold: true, color: SOFT }) + rich(slide.contract.bid, { size: 18, bold: true, color: INK })
+        + run(' ' + t.by.replace('{seat}', rules.SEAT_NAMES[slide.contract.declarer]), strong));
+    }
+    if (vulnerability(slide.deal)) parts.push(run(vulnerability(slide.deal), soft));
+    var earlier = slide.tricks.earlier;
+    if (earlier.length > 0) parts.push(run(earlierText(earlier), { size: 16, bold: true, color: PURPLE }));
+    return parts.join(run('   ·   ', soft));
+  }
+
+  function earlierText(earlier) {
+    var name = earlier.length === 1 ? t.trick.replace('{n}', 1) : t.earlier.replace('{n}', earlier.length);
+    function won(side) { return earlier.filter(function (trick) { return trick.winner !== null && side.indexOf(trick.winner) >= 0; }).length; }
+    if (won('NSEO') < earlier.length) return name + t.earlierHidden;
+    return name + t.score.replace('{ns}', won('NS')).replace('{eo}', won('EO'));
+  }
+
+  // Plusieurs mains autour de la table, Nord en haut.
+  function drawTable(draw, slide) {
+    var w = 2.5;
+    var h = 1.6;
+    var y = 1.74;
+    var bidding = slide.cells.length > 0;
+    var sides = slide.hands.some(function (hand) { return hand.seat === 'O' || hand.seat === 'E'; });
+    var width = (sides ? 3 * w + 0.24 : w) + (bidding ? 4.25 : 0);
+    var x = LEFT + (FULL - width) / 2;
+    var middle = x + (sides ? w + 0.12 : 0);
+    var places = { N: [middle, y], O: [x, y + 0.85], E: [x + 2 * (w + 0.12), y + 0.85], S: [middle, y + h + 0.1] };
+    slide.hands.forEach(function (hand) { drawHand(draw, hand, slide.played, places[hand.seat].concat([w, h]), 18); });
+    // Sans la réponse en dessous, les enchères prennent toute la hauteur.
+    var short = slide.cells.length / slides.COLUMNS.length <= 4;
+    if (bidding) drawAuction(draw, slide.cells, [x + width - 3.75, y, 3.75, short ? 1.9 : slide.tooLong ? slides.BOTTOM - y : 3.3], 16, 0.235);
+  }
+
+  // Les jeux en ligne, puis les derniers plis.
+  function drawTricks(draw, slide) {
+    var long = slide.cells.length / slides.COLUMNS.length > 4;
+    var bidding = slide.cells.length > 0 && !long;
+    var x = LEFT + (FULL - (slide.hands.length * 2.2 - 0.15 + (bidding ? 3.45 : 0))) / 2;
+    slide.hands.forEach(function (hand) {
+      drawHand(draw, hand, slide.played, [x, 1.74, 2.05, 1.42], 15);
+      x += 2.2;
+    });
+    if (bidding) drawAuction(draw, slide.cells, [x, 1.74, 3.3, 1.42], 16, 0.28);
+    // Longues, elles vont sous les plis, à la place de la réponse.
+    if (long) drawAuction(draw, slide.cells, [LEFT, 5.14, FULL, slides.BOTTOM - 5.14], 16, 0.3);
+    var width = 1.89;
+    var gap = 0.152;
+    var shown = slide.tricks.shown;
+    x = LEFT + (FULL - shown.length * width - (shown.length - 1) * gap) / 2;
+    shown.forEach(function (trick) {
+      drawTrick(draw, trick, x, 3.28, width, 1.72);
+      x += width + gap;
+    });
+  }
+
+  function drawAnswerBox(draw, card, area, largest) {
+    var sizes = [28, 24, 22, 20, 18, 16, 14, 12].filter(function (one) { return one <= largest; });
+    var size = slides.fitText(t.answer + ' ' + plain(card.reponse), area[2], area[3], sizes, true) || 12;
+    return draw.box(t.names.answer, area, paragraph(run(t.answer + ' ', { size: Math.min(size, largest - 2), bold: true, color: GREEN })
+      + rich(card.reponse, { size: size, bold: true, color: INK })), { fill: GREEN_PALE, line: GREEN, round: 16667, margin: 0.25 });
+  }
+
+  function drawWhyBox(draw, text, area, size) {
+    return draw.box(t.names.why, area, paragraph(run(t.why + ' ', { size: size, bold: true, color: PURPLE }) + rich(text, { size: size, color: INK })),
+      { fill: PALE, round: 5000, margin: 0.25 });
+  }
+
+  // Réponse et explication, ensemble au même clic. Rend les formes à faire apparaître.
+  function drawAnswer(draw, slide) {
+    var area = slide.area;
+    var card = slide.card;
+    var dense = slide.layout === 'table' || slide.layout === 'tricks';
+    var hidden = [drawAnswerBox(draw, card, [LEFT, area.top, area.width, area.height], dense ? 22 : 28)];
+    if (card.explication) hidden.push(drawWhyBox(draw, card.explication, [LEFT, area.whyTop, area.width, area.whyHeight], area.whySize));
+    return hidden;
+  }
+
+  function drawQuestion(draw, slide) {
+    var dense = slide.layout === 'table' || slide.layout === 'tricks';
+    drawTitle(draw, slide.card, dense);
+    if (dense) {
+      var info = contractRuns(slide);
+      if (info) draw.box(t.names.contract, [LEFT, 1.34, FULL, 0.36], paragraph(info), { margin: 0.02 });
+      if (slide.layout === 'table') drawTable(draw, slide);
+      else drawTricks(draw, slide);
+    } else {
+      var split = slide.cells.length > 0;
+      if (slide.layout === 'hand') drawFan(draw, slide, split);
+      if (split) {
+        var tall = slide.area.tallAuction;
+        var alone = slide.layout === 'text' && slide.tooLong;
+        // Les enchères seules, sans réponse en dessous, ont toute la largeur.
+        var area = alone && tall ? [LEFT + 1.8, TOP, FULL - 3.6, slides.BOTTOM - TOP]
+          : [slide.layout === 'hand' || tall ? 8.4 : (WIDTH - 4.3) / 2, TOP, 4.3, tall ? slides.BOTTOM - TOP : 2.15];
+        drawAuction(draw, slide.cells, area, 18, 0.235);
+      }
+    }
+    return slide.revealed ? drawAnswer(draw, slide) : [];
+  }
+
+  // ------------------------------------------------------------- réponse sur sa propre diapo
+
+  // Les jeux, puis les enchères ou les deux derniers plis : de quoi comprendre l'explication sans revenir en arrière.
+  function drawReminder(draw, slide, area) {
+    var gap = 0.12;
+    var half = (area[2] - gap) / 2;
+    var y = area[1];
+    slide.hands.forEach(function (hand, index) {
+      var alone = slide.hands.length === 1;
+      drawHand(draw, hand, slide.played, [area[0] + (index % 2) * (half + gap), y + Math.floor(index / 2) * 1.54, alone ? area[2] : half, 1.42], 15);
+    });
+    y += Math.ceil(slide.hands.length / 2) * 1.54;
+    if (slide.layout === 'tricks') {
+      slide.tricks.shown.slice(-2).forEach(function (trick, index) { drawTrick(draw, trick, area[0] + index * (half + gap), y, half, 1.72); });
+    } else if (slide.cells.length > 0) {
+      drawAuction(draw, slide.cells, [area[0], y, area[2], slides.BOTTOM - y], 16, 0.22);
+    }
+  }
+
+  function drawAnswerSlide(draw, slide) {
+    drawTitle(draw, slide.card, true);
+    var info = contractRuns(slide);
+    if (info) draw.box(t.names.contract, [LEFT, 1.34, FULL, 0.36], paragraph(info), { margin: 0.02 });
+    var top = 1.78;
+    drawAnswerBox(draw, slide.card, [LEFT, top, slide.width, 0.75], 24);
+    var why = slide.card.explication;
+    if (why) {
+      var text = t.why + ' ' + why;
+      var size = slides.fitText(text, slide.width, slides.WHY_AREA.height, slides.WHY_SIZES) || slides.WHY_SIZES[slides.WHY_SIZES.length - 1];
+      drawWhyBox(draw, why, [LEFT, top + 0.87, slide.width, Math.min(slides.WHY_AREA.height, slides.textHeight(text, slide.width, size) + 0.28)], size);
+    }
+    if (slide.width < FULL) drawReminder(draw, slide, [LEFT + slide.width + 0.25, top, FULL - slide.width - 0.25]);
+  }
+
+  // ------------------------------------------------------------- une diapo et ses notes
+
+  // Un clic fait apparaître toutes les formes de `ids` ensemble.
+  function animation(ids) {
+    if (ids.length === 0) return '';
+    var next = 5;
+    function node(attributes) { next += 1; return '<p:cTn id="' + (next - 1) + '" ' + attributes; }
+    var effects = ids.map(function (id, index) {
+      var target = '<p:tgtEl><p:spTgt spid="' + id + '"/></p:tgtEl>';
+      return '<p:par>' + node('presetID="10" presetClass="entr" presetSubtype="0" fill="hold" nodeType="' + (index ? 'withEffect' : 'clickEffect') + '">')
+        + '<p:stCondLst><p:cond delay="0"/></p:stCondLst><p:childTnLst><p:set><p:cBhvr>' + node('dur="1" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst></p:cTn>')
+        + target + '<p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="visible"/></p:to></p:set>'
+        + '<p:animEffect transition="in" filter="fade"><p:cBhvr>' + node('dur="300"/>') + target + '</p:cBhvr></p:animEffect></p:childTnLst></p:cTn></p:par>';
+    }).join('');
+    function step(evt, name) { return '<p:' + name + '><p:cond evt="' + evt + '" delay="0"><p:tgtEl><p:sldTgt/></p:tgtEl></p:cond></p:' + name + '>'; }
+    return '<p:timing><p:tnLst><p:par><p:cTn id="1" dur="indefinite" restart="never" nodeType="tmRoot"><p:childTnLst><p:seq concurrent="1" nextAc="seek">'
+      + '<p:cTn id="2" dur="indefinite" nodeType="mainSeq"><p:childTnLst><p:par><p:cTn id="3" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst>'
+      + '<p:par><p:cTn id="4" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst><p:childTnLst>' + effects + '</p:childTnLst></p:cTn></p:par>'
+      + '</p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn>' + step('onPrev', 'prevCondLst') + step('onNext', 'nextCondLst')
+      + '</p:seq></p:childTnLst></p:cTn></p:par></p:tnLst></p:timing>';
+  }
+
+  // Aide-mémoire de l'enseignant : les plis non dessinés, la réponse, l'explication. Rien sur une diapo à imprimer.
+  function notesOf(slide) {
+    if (slide.type !== 'question' || slide.printed) return [' '];
+    return slide.tricks.earlier.map(function (trick) {
+      return t.trick.replace('{n}', trick.number) + ' : ' + trick.cards.map(function (one) {
+        return (one.seat === null ? '' : rules.SEAT_NAMES[one.seat] + ' ') + cardText(one.card);
+      }).join(', ') + (trick.winner === null ? '' : ' → ' + rules.SEAT_NAMES[trick.winner]);
+    }).concat(t.answer + ' ' + plain(slide.card.reponse), slide.card.explication ? plain(slide.card.explication).split('\n') : []);
+  }
+
+  var GROUP = '<p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>';
+  var SAME_COLORS = '<p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr>';
+  var THUMBNAIL = '<p:sp><p:nvSpPr><p:cNvPr id="2" name="Diapo"/><p:cNvSpPr><a:spLocks noGrp="1" noRot="1" noChangeAspect="1"/></p:cNvSpPr><p:nvPr><p:ph type="sldImg"/></p:nvPr></p:nvSpPr>';
+
+  function numberField(number) {
+    return '<a:p><a:fld id="{B6F15528-21DE-4FAA-801E-634DDDAF4B2B}" type="slidenum"><a:rPr lang="fr-FR"/><a:t>' + number + '</a:t></a:fld></a:p>';
+  }
+
+  function slideXml(slide, number) {
+    var draw = canvas();
+    var hidden = [];
+    if (slide.type === 'answer') drawAnswerSlide(draw, slide);
+    else hidden = drawQuestion(draw, slide);
+    draw.placeholder('sldNum', 12, numberField(number));
+    return HEAD + '<p:sld ' + NS + '><p:cSld><p:spTree>' + GROUP + draw.xml() + '</p:spTree></p:cSld>' + SAME_COLORS + animation(hidden) + '</p:sld>';
+  }
+
+  function notesXml(slide) {
+    return HEAD + '<p:notes ' + NS + '><p:cSld><p:spTree>' + GROUP + THUMBNAIL + '<p:spPr/></p:sp>'
+      + '<p:sp><p:nvSpPr><p:cNvPr id="3" name="Notes"/><p:cNvSpPr><a:spLocks noGrp="1"/></p:cNvSpPr><p:nvPr><p:ph type="body" idx="1"/></p:nvPr></p:nvSpPr><p:spPr/>'
+      + '<p:txBody><a:bodyPr/><a:lstStyle/>' + notesOf(slide).map(function (line) { return '<a:p>' + run(line) + '</a:p>'; }).join('') + '</p:txBody></p:sp>'
+      + '</p:spTree></p:cSld>' + SAME_COLORS + '</p:notes>';
+  }
+
+  // ------------------------------------------------------------- modèle commun
+
+  function repeat(text, count) { return new Array(count + 1).join(text); }
+
+  function themeXml() {
+    var font = '<a:latin typeface="Calibri"/><a:ea typeface=""/><a:cs typeface=""/>';
+    var own = '<a:solidFill><a:schemeClr val="phClr"/></a:solidFill>';
+    return HEAD + '<a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" name="Bridgitte"><a:themeElements><a:clrScheme name="Bridgitte">'
+      + Object.keys(PALETTE).map(function (key) { return '<a:' + key + '><a:srgbClr val="' + PALETTE[key] + '"/></a:' + key + '>'; }).join('')
+      + '</a:clrScheme><a:fontScheme name="Bridgitte"><a:majorFont>' + font + '</a:majorFont><a:minorFont>' + font + '</a:minorFont></a:fontScheme>'
+      + '<a:fmtScheme name="Bridgitte"><a:fillStyleLst>' + repeat(own, 3) + '</a:fillStyleLst><a:lnStyleLst>' + repeat('<a:ln w="9525">' + own + '</a:ln>', 3)
+      + '</a:lnStyleLst><a:effectStyleLst>' + repeat('<a:effectStyle><a:effectLst/></a:effectStyle>', 3) + '</a:effectStyleLst><a:bgFillStyleLst>' + repeat(own, 3)
+      + '</a:bgFillStyleLst></a:fmtScheme></a:themeElements></a:theme>';
+  }
+
+  function modelShape(type, index, area, style, body) {
+    return '<p:sp><p:nvSpPr><p:cNvPr id="' + (index + 20) + '" name="' + type + '"/><p:cNvSpPr><a:spLocks noGrp="1"/></p:cNvSpPr><p:nvPr><p:ph type="' + type + '"'
+      + (index ? ' idx="' + index + '"' : '') + '/></p:nvPr></p:nvSpPr><p:spPr><a:xfrm>' + frameXml(area) + '</a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr>'
+      + '<p:txBody><a:bodyPr anchor="ctr"><a:normAutofit/></a:bodyPr><a:lstStyle>' + style + '</a:lstStyle>' + body + '</p:txBody></p:sp>';
+  }
+
+  var MODEL = modelShape('title', 0, [LEFT, 0.35, FULL, 1.25], '<a:lvl1pPr algn="l"><a:defRPr sz="3200" b="1"/></a:lvl1pPr>', paragraph(run(t.names.question)))
+    + modelShape('sldNum', 12, [11.7, 7.02, 1, 0.35], '<a:lvl1pPr algn="r"><a:defRPr sz="1200">' + fill(SOFT) + '</a:defRPr></a:lvl1pPr>', numberField(1));
+  var BACKGROUND = '<p:bg><p:bgPr>' + fill(PAPER) + '<a:effectLst/></p:bgPr></p:bg>';
+  var COLOR_MAP = '<p:clrMap bg1="lt1" tx1="dk1" bg2="lt2" tx2="dk2" accent1="accent1" accent2="accent2" accent3="accent3" accent4="accent4" accent5="accent5" '
+    + 'accent6="accent6" hlink="hlink" folHlink="folHlink"/>';
+
+  function masterXml() {
+    function level(size, font, bold) {
+      return '<a:lvl1pPr><a:defRPr sz="' + size + '"' + (bold ? ' b="1"' : '') + '>' + fill(INK) + '<a:latin typeface="' + font + '"/></a:defRPr></a:lvl1pPr>';
+    }
+    return HEAD + '<p:sldMaster ' + NS + '><p:cSld>' + BACKGROUND + '<p:spTree>' + GROUP + MODEL + '</p:spTree></p:cSld>' + COLOR_MAP
+      + '<p:sldLayoutIdLst><p:sldLayoutId id="2147483649" r:id="rId1"/></p:sldLayoutIdLst><p:txStyles><p:titleStyle>' + level(3200, '+mj-lt', true)
+      + '</p:titleStyle><p:bodyStyle>' + level(1800, '+mn-lt') + '</p:bodyStyle><p:otherStyle>' + level(1800, '+mn-lt') + '</p:otherStyle></p:txStyles></p:sldMaster>';
+  }
+
+  function notesMasterXml() {
+    return HEAD + '<p:notesMaster ' + NS + '><p:cSld>' + BACKGROUND + '<p:spTree>' + GROUP + THUMBNAIL + '<p:spPr><a:xfrm>' + frameXml([0.75, 1.25, 6, 3.375])
+      + '</a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:sp>' + modelShape('body', 1, [0.75, 4.8, 6, 3.9], '', paragraph(run('Notes')))
+      + '</p:spTree></p:cSld>' + COLOR_MAP + '</p:notesMaster>';
+  }
+
+  function relations(list) {
+    return HEAD + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' + list.map(function (one, index) {
+      return '<Relationship Id="rId' + (index + 1) + '" Type="' + REL + one[0] + '" Target="' + one[1] + '"/>';
+    }).join('') + '</Relationships>';
+  }
+
+  // Les fichiers du .pptx : { chemin: texte }.
+  function parts(list) {
+    var files = { '[Content_Types].xml': '' };
+    var types = [];
+    function add(path, content, type) {
+      files[path] = content;
+      if (type) types.push('<Override PartName="/' + path + '" ContentType="' + type + '"/>');
+    }
+    var links = [['slideMaster', 'slideMasters/slideMaster1.xml'], ['notesMaster', 'notesMasters/notesMaster1.xml'], ['theme', 'theme/theme1.xml']];
+    var before = links.length + 1;
+    list.forEach(function (slide, index) { links.push(['slide', 'slides/slide' + (index + 1) + '.xml']); });
+    add('_rels/.rels', relations([['officeDocument', 'ppt/presentation.xml']]));
+    add('ppt/presentation.xml', HEAD + '<p:presentation ' + NS + '><p:sldMasterIdLst><p:sldMasterId id="2147483648" r:id="rId1"/></p:sldMasterIdLst>'
+      + '<p:notesMasterIdLst><p:notesMasterId r:id="rId2"/></p:notesMasterIdLst><p:sldIdLst>'
+      + list.map(function (slide, index) { return '<p:sldId id="' + (256 + index) + '" r:id="rId' + (before + index) + '"/>'; }).join('')
+      + '</p:sldIdLst><p:sldSz cx="' + emu(WIDTH) + '" cy="' + emu(7.5) + '"/><p:notesSz cx="6858000" cy="9144000"/></p:presentation>', PART + 'presentation.main+xml');
+    add('ppt/_rels/presentation.xml.rels', relations(links));
+    add('ppt/theme/theme1.xml', themeXml(), THEME_TYPE);
+    add('ppt/theme/theme2.xml', themeXml(), THEME_TYPE);
+    add('ppt/slideMasters/slideMaster1.xml', masterXml(), PART + 'slideMaster+xml');
+    add('ppt/slideMasters/_rels/slideMaster1.xml.rels', relations([['slideLayout', '../slideLayouts/slideLayout1.xml'], ['theme', '../theme/theme1.xml']]));
+    add('ppt/slideLayouts/slideLayout1.xml', HEAD + '<p:sldLayout ' + NS + ' preserve="1"><p:cSld name="' + t.names.question + '"><p:spTree>' + GROUP + MODEL
+      + '</p:spTree></p:cSld>' + SAME_COLORS + '</p:sldLayout>', PART + 'slideLayout+xml');
+    add('ppt/slideLayouts/_rels/slideLayout1.xml.rels', relations([['slideMaster', '../slideMasters/slideMaster1.xml']]));
+    add('ppt/notesMasters/notesMaster1.xml', notesMasterXml(), PART + 'notesMaster+xml');
+    add('ppt/notesMasters/_rels/notesMaster1.xml.rels', relations([['theme', '../theme/theme2.xml']]));
+    list.forEach(function (slide, index) {
+      var n = index + 1;
+      add('ppt/slides/slide' + n + '.xml', slideXml(slide, n), PART + 'slide+xml');
+      add('ppt/slides/_rels/slide' + n + '.xml.rels', relations([['slideLayout', '../slideLayouts/slideLayout1.xml'], ['notesSlide', '../notesSlides/notesSlide' + n + '.xml']]));
+      add('ppt/notesSlides/notesSlide' + n + '.xml', notesXml(slide), PART + 'notesSlide+xml');
+      add('ppt/notesSlides/_rels/notesSlide' + n + '.xml.rels', relations([['notesMaster', '../notesMasters/notesMaster1.xml'], ['slide', '../slides/slide' + n + '.xml']]));
+    });
+    files['[Content_Types].xml'] = HEAD + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+      + '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>'
+      + types.join('') + '</Types>';
+    return files;
+  }
+
+  // Nom du deck, sans les signes refusés par Windows.
+  function fileName(name, printed) {
+    var clean = String(name).replace(/[\u0000-\u001f\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim().replace(/\.+$/, '');
+    return (clean || t.unnamedFile) + (printed ? t.printedFile : '') + '.pptx';
+  }
+
+  // Promesse de { name, content } : le fichier à enregistrer.
+  function build(name, cards, options) {
+    return zip.build(parts(slides.build(cards, options)), MIME).then(function (content) {
+      return { name: fileName(name, Boolean(options && options.printed)), content: content };
+    });
+  }
+
+  return { parts: parts, fileName: fileName, build: build };
+});
+
 // Mes classes (logique pure, voir drafts.js). `state.teaching.classes` : la copie en ligne.
 // `nom` et `code` y sont '' tant qu'ils ne sont pas lus (`lu` faux), ou s'ils sont illisibles (`lu` vrai).
 (function (root, factory) {
@@ -4550,6 +5374,11 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
       return h.button(action, h.esc(label), Object.assign({ class: 'btn ' + style }, named(label, deck)));
     }
 
+    // Diaporama : inutile tant qu'aucune fiche n'est là.
+    function slidesButton(state, deck) {
+      return h.button('askSlides', h.esc(texts.slides.open), Object.assign({ class: 'btn petit', disabled: cardsOf(state, deck).length === 0 }, named(texts.slides.title, deck)));
+    }
+
     function chips(state, deck) {
       if (!deck.status) return '';
       return (decks.conflict(state, deck) ? h.chip('reste', t.conflictChip) : '')
@@ -4575,7 +5404,7 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
           + '<ul class="liste">' + mine.map(function (deck) {
             return item(state, deck, (decks.isLocked(deck) ? act('openDeck', t.show, deck, 'petit') : act('openDeck', t.edit, deck, 'petit'))
               + (deck.status === 'toSend' ? act('resendDecks', t.resend, deck, 'petit') : '')
-              + act('copyDeck', t.copy, deck, 'lien') + (decks.isLocked(deck) ? '' : act('askDeckRemoval', t.remove, deck, 'lien')));
+              + slidesButton(state, deck) + act('copyDeck', t.copy, deck, 'lien') + (decks.isLocked(deck) ? '' : act('askDeckRemoval', t.remove, deck, 'lien')));
           }).join('') + '</ul>' + h.button('newDeck', h.esc(t.create), { class: 'btn plein large' })
           : h.teacherNeeded(state, t.noCode))
         + (teacher || review.isAdmin(state) ? othersList(state, teacher) : '') + h.message(state) + '</div>';
@@ -4586,7 +5415,7 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
       return '<h2>' + h.esc(t.others) + '</h2>'
         + (others.length === 0 ? '<p class="aide">' + h.esc(state.teaching.status === 'idle' ? texts.access.checking : t.noOther) + '</p>'
           : '<ul class="liste">' + others.map(function (deck) {
-            return item(state, deck, act('openDeck', t.show, deck, 'petit') + (teacher ? act('copyDeck', t.copy, deck, 'petit') : '')
+            return item(state, deck, act('openDeck', t.show, deck, 'petit') + slidesButton(state, deck) + (teacher ? act('copyDeck', t.copy, deck, 'petit') : '')
               + (review.isAdmin(state) ? act('askDeckRemoval', t.remove, deck, 'lien') : ''));
           }).join('') + '</ul>');
     }
@@ -6174,7 +7003,18 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
     return { title: t.dealerTitle, text: t.dealerText, action: t.dealer };
   }
 
+  // Choisir entre un diaporama à projeter et un à imprimer.
+  function slidesDialog() {
+    var t = texts.slides;
+    return '<div class="voile"><div class="dialogue-confirmation" role="dialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-text">'
+      + '<h2 id="confirm-title">' + esc(t.title) + '</h2><p id="confirm-text">' + esc(t.help) + '</p>'
+      + '<div class="choix-diapos">' + button('makeSlides', esc(t.screen) + '<small>' + esc(t.screenHelp) + '</small>', { class: 'btn plein large', 'data-kind': 'screen' })
+      + button('makeSlides', esc(t.paper) + '<small>' + esc(t.paperHelp) + '</small>', { class: 'btn large', 'data-kind': 'paper' })
+      + button('cancel', esc(texts.confirm.cancel), { class: 'btn lien' }) + '</div></div></div>';
+  }
+
   function dialog(confirm) {
+    if (confirm.type === 'slides') return slidesDialog();
     var wording = confirmWording(confirm);
     return '<div class="voile"><div class="dialogue-confirmation" role="alertdialog" aria-modal="true" '
       + 'aria-labelledby="confirm-title" aria-describedby="confirm-text">'
@@ -7219,7 +8059,7 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
   }
 
   function saveFile(file) {
-    var url = URL.createObjectURL(new Blob([file.content], { type: 'text/plain;charset=utf-8' }));
+    var url = URL.createObjectURL(file.content instanceof Blob ? file.content : new Blob([file.content], { type: 'text/plain;charset=utf-8' }));
     var link = document.createElement('a');
     link.href = url;
     link.download = file.name;
@@ -7234,6 +8074,23 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
     var file = exchange.buildFile(state, state.send.date);
     saveFile(file);
     dispatch({ type: 'notifySuccess', message: texts.send.downloaded.replace('{name}', file.name) });
+  }
+
+  // Diaporama d'un deck, fabriqué sur l'appareil : rien n'est envoyé.
+  function makeSlides(id, printed) {
+    var t = texts.slides;
+    var deck = decks.find(state, id);
+    dispatch({ type: 'cancel' });
+    if (!deck) return;
+    var cards = deck.fiches.map(function (one) {
+      return state.library.cards.find(function (card) { return card.id === one; });
+    }).filter(Boolean);
+    var lost = deck.fiches.length - cards.length;
+    dispatch({ type: 'notifySuccess', message: t.making });
+    Promise.resolve().then(function () { return window.AtelierPptx.build(deck.nom, cards, { printed: printed }); }).then(function (file) {
+      saveFile(file);
+      dispatch({ type: 'notifySuccess', message: (lost > 0 ? t.doneSome.replace('{n}', lost) : t.done).replace('{name}', function () { return file.name; }) });
+    }).catch(function () { dispatch({ type: 'notifyProblem', message: t.failed }); });
   }
 
   function downloadBase() {
@@ -7348,6 +8205,8 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
     closeDeck: function () { commit(decks.close(state)); },
     saveDeck: function () { saveShown(SENT[0]); },
     resendDecks: runDecks,
+    askSlides: function (data) { dispatch({ type: 'ask', confirm: { type: 'slides', id: data.id } }); },
+    makeSlides: function (data) { makeSlides(state.confirm.id, data.kind === 'paper'); },
     settleDeck: function (data) { commit(decks.settleConflict(state, data.side)); },
     askDeckRemoval: function (data) {
       var deck = decks.find(state, data.id);

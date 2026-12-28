@@ -471,6 +471,9 @@ ol.liste { list-style: none; }
   background: var(--carte);
 }
 .dialogue-confirmation h2 { margin-top: 0; }
+.choix-diapos { display: grid; gap: 10px; }
+.choix-diapos .btn { flex-direction: column; margin: 0; padding-top: 10px; padding-bottom: 10px; }
+.choix-diapos .plein small { color: inherit; }
 
 @media (min-width: 760px) {
   .corps, .avancement { padding-left: 32px; padding-right: 32px; }
