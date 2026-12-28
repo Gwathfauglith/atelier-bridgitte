@@ -968,6 +968,8 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
       appearance: 'Apparence',
       choices: { light: 'Clair', dark: 'Sombre', device: 'Appareil' },
       deviceHelp: 'L’atelier suit le réglage de ton appareil.',
+      // La même que copyrightNotice dans l'app (lib/app/app_version.dart).
+      copyright: 'Bridgitte © 2026 anthow. Tous droits réservés. Les fiches appartiennent à leurs auteurs.',
       back: 'Retour',
     },
     nav: {
@@ -6081,7 +6083,8 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
       }).join('') + '</div>'
       + (state.appearance === 'device' ? '<p class="aide">' + esc(t.deviceHelp) + '</p>' : '')
       + '</section>' + themesSettings(state) + (review.isAdmin(state) ? adminSettings() : '') 
-      + (state.access.level ? teaching.codeSettings(state) + accessSettings(state) : '') + '</div>'
+      + (state.access.level ? teaching.codeSettings(state) + accessSettings(state) : '')
+      + '<p class="aide">' + esc(t.copyright) + '</p></div>'
       + footer(state, button('goHome', esc(t.back), { class: 'btn large' }));
   }
 
