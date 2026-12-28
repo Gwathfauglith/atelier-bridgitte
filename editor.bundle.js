@@ -562,7 +562,7 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
     },
     missing: {
       titre: 'un titre plus court', question: 'la question', reponse: 'la bonne réponse', mauvaisesReponses: 'une mauvaise réponse',
-      difficulte: 'le niveau', declarant: 'le mort en Nord', conflits: 'ton choix',
+      difficulte: 'le niveau', declarant: 'le mort en Nord', cartes: 'des cartes dans une main', conflits: 'ton choix',
     },
     confirm: {
       removeTitle: 'Supprimer cette fiche ?',
@@ -807,7 +807,7 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
     decks: {
       tab: 'Decks',
       title: 'Mes decks',
-      help: 'Un deck, c’est une liste de fiches dans l’ordre que tu veux.',
+      help: 'Un deck, c’est une liste de fiches. Les élèves les reçoivent au hasard, les plus faciles d’abord.',
       noCode: 'Pour créer des decks, il faut un code enseignant. Si tu en as un, tape-le dans les paramètres ; sinon, demande-le à l’administrateur.',
       create: 'Nouveau deck',
       others: 'Decks des autres',
@@ -1033,6 +1033,8 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
       honorPoint: '{seat} : {count} point d’honneur ({total} HL)',
       honorPoints: '{seat} : {count} points d’honneur ({total} HL)',
       full: 'Cette main a déjà 13 cartes.',
+      shortOne: 'Il manque 1 carte à la main {ofSeat}.',
+      shortMany: 'Il manque {n} cartes à la main {ofSeat}.',
       taken: 'Cette carte est déjà chez un autre joueur.',
       dealer: 'Le donneur',
       vulnerability: 'La vulnérabilité',
@@ -1439,6 +1441,15 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
     return cards;
   }
 
+  // Les mains auxquelles il manque de 1 à 3 cartes : presque sûrement un oubli. Plus courte, une
+  // main est montrée en partie exprès (une seule couleur, une fin de coup).
+  function shortHands(deal) {
+    return rules.SEATS.filter(function (seat) {
+      var count = (deal.mains[seat] || []).length;
+      return count >= rules.MAX_HAND_SIZE - 3 && count < rules.MAX_HAND_SIZE;
+    });
+  }
+
   // Quand trois mains sont complètes : la quatrième et les 13 cartes qui lui reviennent, sinon null.
   function deduceHand(deal) {
     var open = rules.SEATS.filter(function (seat) { return deal.mains[seat].length < rules.MAX_HAND_SIZE; });
@@ -1469,6 +1480,7 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
   }
 
   return {
+    shortHands: shortHands,
     fromAppDeal: fromAppDeal, toAppDeal: toAppDeal,
     honorPoints: honorPoints, lengthPoints: lengthPoints, totalPoints: totalPoints,
     deck: deck, deduceHand: deduceHand, withHand: withHand,
@@ -1937,6 +1949,7 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
     if (wrongAnswerIssue(card)) missing.push('mauvaisesReponses');
     if (!rules.isValidDifficulty(card.difficulte)) missing.push('difficulte');
     if (isSoundDeal(card.jeu) && seating.needsTurning(builder.fromAppDeal(card.jeu))) missing.push('declarant');
+    if (isSoundDeal(card.jeu) && builder.shortHands(builder.fromAppDeal(card.jeu)).length > 0) missing.push('cartes');
     if (card.conflits) missing.push('conflits');
     var complete = missing.length === 0
       && rules.validateFlashcard(rules.normalizeFlashcard(card), []).errors.length === 0;
@@ -5518,6 +5531,11 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
     return '<div class="joueurs"><div class="rangee egale">' + seats + '</div>'
       + '<p class="total" role="status">' + esc(fill(points.honors > 1 ? texts.deal.honorPoints : texts.deal.honorPoint,
         { seat: rules.SEAT_NAMES[current], count: points.honors, total: points.total })) + '</p></div>'
+      + builder.shortHands(deal).map(function (seat) {
+        var left = rules.MAX_HAND_SIZE - deal.mains[seat].length;
+        return '<p class="erreur" role="status">' + esc(fill(left === 1 ? texts.deal.shortOne : texts.deal.shortMany,
+          { n: left, ofSeat: texts.deal.ofSeat[seat] })) + '</p>';
+      }).join('')
       + '<p class="aide">' + esc(fill(texts.deal.touch, { ofSeat: texts.deal.ofSeat[current] })) + '</p>'
       + cardGrid('toggleCard', function (card) {
         var owner = builder.ownerOf(deal, card);
