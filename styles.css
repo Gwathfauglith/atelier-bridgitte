@@ -169,6 +169,7 @@ button:disabled { cursor: default; }
 }
 .barre { display: flex; gap: 10px; }
 .pied .btn.large { margin: 0; }
+@media (max-width: 360px) { .pied .btn { flex: 1 1 0; padding-left: 8px; padding-right: 8px; } }
 
 /* Saisie */
 label { display: block; margin-bottom: 5px; font-weight: 600; }

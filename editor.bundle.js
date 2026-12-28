@@ -5137,11 +5137,10 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
     return header(state.author, settingsButton()) + '<div class="corps">' + tabs(state) + storageWarning(state) + title(texts.home.title)
       + '<p class="aide">' + esc(countSummary(complete, state.cards.length - complete)) + '</p>'
       + '<ul class="liste">' + state.cards.map(function (card) { return cardItem(state, card); }).join('') + '</ul>'
-      + button('newCard', esc(texts.home.create), { class: 'btn large' })
       + (state.storageAvailable ? '<p class="aide centre">' + esc(texts.keptHere) + '</p>' : '')
       + button('resume', esc(texts.welcome.resume), { class: 'btn lien large' })
       + otherRequests(state) + '</div>'
-      + footer(state, button('openSend',
+      + footer(state, button('newCard', esc(texts.home.create), { class: 'btn' }) + button('openSend',
         esc(review.isAdmin(state) ? texts.admin.send : texts.home.send) + (count > 0 ? ' (' + count + ')' : ''), { class: 'btn plein' }));
   }
 
