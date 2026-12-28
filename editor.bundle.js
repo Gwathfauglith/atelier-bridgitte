@@ -4598,8 +4598,16 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
     return String(text).split('\n').reduce(function (sum, line) { return sum + Math.max(1, Math.ceil(line.length / perLine)); }, 0);
   }
 
+  // Hauteur d'une ligne, en tailles de lettre. Celle des symboles ♠ ♥ ♦ ♣ est plus grande.
+  var LINE = 1.2;
+  var SUIT_LINE = 1.33;
+
+  function hasSuit(text) {
+    return auction.splitBids(String(text)).some(function (part) { return typeof part === 'string' ? /[♠♥♦♣]/.test(part) : part.suit !== null; });
+  }
+
   function textHeight(text, width, size, bold) {
-    return lineCount(text, width, size, bold) * size / 72 * 1.2 + 0.12;
+    return lineCount(text, width, size, bold) * size / 72 * (hasSuit(text) ? SUIT_LINE : LINE) + 0.12;
   }
 
   // La plus grande taille qui tient, sinon null.
@@ -4700,7 +4708,7 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
   }
 
   return {
-    COLUMNS: COLUMNS, WHY_SIZES: WHY_SIZES, WHY_AREA: WHY_AREA, BOTTOM: BOTTOM,
+    COLUMNS: COLUMNS, WHY_SIZES: WHY_SIZES, WHY_AREA: WHY_AREA, BOTTOM: BOTTOM, SUIT_LINE: SUIT_LINE,
     build: build, fitText: fitText, textHeight: textHeight,
   };
 });
@@ -4763,7 +4771,7 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
   }
 
   // Calibri n'a pas ♠ ♥ ♦ ♣ : PowerPoint prendrait les émojis de Windows, où ♠ et ♣ sont violets quelle que soit la couleur demandée.
-  var SUIT_FONT = ['latin', 'ea', 'cs', 'sym'].map(function (kind) { return '<a:' + kind + ' typeface="Arial"/>'; }).join('');
+  var SUIT_FONT = ['latin', 'ea', 'cs', 'sym'].map(function (kind) { return '<a:' + kind + ' typeface="Segoe UI Symbol"/>'; }).join('');
 
   // `style` : { size, bold, color }.
   function run(text, style) {
@@ -4890,7 +4898,7 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
     var rowHeight = Math.min(0.48, area[3] / (rows + 1));
     for (var i = 0; i < count; i += 1) {
       draw.auctionTable(cells.slice(i * rows * columns, (i + 1) * rows * columns), area[0] + i * (width + gap), area[1], width, rowHeight,
-        Math.min(size, Math.floor((rowHeight - 0.02) * 60)));
+        Math.min(size, Math.floor((rowHeight - 0.02) * 72 / slides.SUIT_LINE)));
     }
   }
 
@@ -4898,7 +4906,7 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
 
   function drawTitle(draw, card, dense) {
     var area = dense ? [LEFT, 0.25, FULL, 1.08] : [LEFT, 0.35, FULL, 1.25];
-    var sizes = dense ? [28, 24, 20, 18, 16, 14, 12] : [32, 28, 24, 20, 18, 16, 14, 12];
+    var sizes = [28, 24, 20, 18, 16, 14, 12];
     var size = slides.fitText(card.question, FULL, area[3], sizes, true) || sizes[sizes.length - 1];
     draw.placeholder('title', 0, '<a:p>' + rich(card.question, { size: size }) + '</a:p>', dense ? area : null);
   }
