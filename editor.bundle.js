@@ -2140,14 +2140,37 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
   }
 
   // Un thème supprimé de Bridgitte ne doit pas rester, invisible, dans les fiches d'ici.
+  // Il quitte aussi leur version de départ : sinon, au retour du thème (copie en ligne en retard), la fiche semblerait l'avoir perdu ici.
   function withKnownThemes(state) {
     var known = new Set(state.appThemes.concat(state.proposedThemes).map(function (theme) { return theme.id; }));
+    function clean(card) {
+      return !card || !card.themes || card.themes.every(function (id) { return known.has(id); }) ? card
+        : assign(card, { themes: card.themes.filter(function (id) { return known.has(id); }) });
+    }
     return assign(state, {
       cards: state.cards.map(function (card) {
-        return card.themes.every(function (id) { return known.has(id); }) ? card
-          : assign(card, { themes: card.themes.filter(function (id) { return known.has(id); }) });
+        var next = clean(card);
+        var origin = clean(card.origine);
+        return origin === card.origine ? next : assign(next, { origine: origin });
+      }),
+      proposals: state.proposals.map(function (proposal) {
+        var fiche = proposal.status === 'accepted' ? clean(proposal.fiche) : proposal.fiche;
+        return fiche === proposal.fiche ? proposal : assign(proposal, { fiche: fiche });
       }),
     });
+  }
+
+  // Répare les copies abîmées le 28/12/2026 : ces quatre thèmes, tout juste créés, leur ont été retirés par erreur.
+  var LOST_THEMES = ['reponses-majeure', 'reponses-mineure', 'redemande-ouvreur', 'deuxieme-enchere-repondant'];
+
+  function withLostThemes(card) {
+    if (!card.aRelire || !card.origine) return card;
+    var lost = card.origine.themes.filter(function (id) { return card.themes.indexOf(id) < 0 && LOST_THEMES.indexOf(id) >= 0; });
+    if (lost.length === 0) return card;
+    var next = assign(card, { themes: card.origine.themes.filter(function (id) { return lost.indexOf(id) >= 0 || card.themes.indexOf(id) >= 0; })
+      .concat(card.themes.filter(function (id) { return card.origine.themes.indexOf(id) < 0; })) });
+    if (JSON.stringify(rules.normalizeFlashcard(next)) === JSON.stringify(rules.normalizeFlashcard(card.origine))) delete next.aRelire;
+    return next;
   }
 
   function findCard(state, id) {
@@ -2703,7 +2726,7 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
     var state = createState(options);
     var saved = readSaved(text);
     if (saved === null) return state;
-    saved.cards = saved.cards.filter(function (card) { return !isEmpty(card); });
+    saved.cards = saved.cards.filter(function (card) { return !isEmpty(card); }).map(withLostThemes);
     return assign(state, settleThemes(saved, state.appThemes));
   }
 
