@@ -879,9 +879,9 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
       answer: 'Réponse :',
       why: 'Pourquoi ?',
       handOf: 'Main {ofSeat}',
-      vulnerable: 'Vulnérables : {who}',
-      sides: { personne: 'personne', NS: 'Nord-Sud', EO: 'Est-Ouest', tous: 'tous' },
-      points: '{n} HL',
+      vulnerable: 'Vulnérabilité : {who}',
+      sides: { personne: 'aucune', NS: 'Nord-Sud', EO: 'Est-Ouest', tous: 'Tous vulnérables' },
+      points: '{n} H',
       roles: { dummy: 'le mort', player: 'toi' },
       played: 'a joué',
       contract: 'Contrat :',
@@ -4615,10 +4615,31 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
   var WHY_AREA = { width: 7.4, height: 4.25 };
   var WHY_WIDE = 12.1;
 
+  // Ce qui annonce une enchère (« ouverture de 2 ♥ ») ou une seule carte (« le 10 ♥ ») plutôt qu'un nombre de cartes.
+  var NOT_A_COUNT = /(?:^|[^\p{L}])(?:(?:ouvertures?|ouvre[sz]?|ouvrir|ouvert|enchères?|contrats?|manche|chelem|soutien|réponse|redemande)[ \u00a0](?:de|à)|dis|dit|dire|joue[rsz]?|le|la|du|au|ce|ton|son|mon)[ \u00a0]$/iu;
+
+  // Texte montré : enchères remises en forme (« 5 ♥ ») et cartes en toutes lettres (« 5 cartes à ♥ »), pour ne pas les confondre.
+  function display(text) {
+    var parts = auction.splitBids(String(text));
+    return parts.map(function (part, index) {
+      if (typeof part !== 'string') return part.bid || rules.SUIT_SYMBOLS[part.suit];
+      var next = parts[index + 1];
+      var count = /^([^]*?)(\d+)[ \u00a0]$/.exec(part);
+      if (!count || !next || typeof next === 'string' || next.bid || /\d$/.test(count[1])) return part;
+      var number = Number(count[2]);
+      var after = parts[index + 2];
+      // « 2 ♥ – 3 ♥ » : une suite d'enchères. Seul, « 4 ♥ » peut être une enchère.
+      var listed = (index > 0 && /^[ \u00a0]*[-–—][ \u00a0]*$/.test(count[1])) || (typeof after === 'string' && /^[ \u00a0]*[-–—]/.test(after));
+      var alone = parts.length === 2 && count[1].trim() === '';
+      if (number < 2 || number > rules.MAX_HAND_SIZE || listed || alone || NOT_A_COUNT.test(count[1])) return part;
+      return count[1] + count[2] + '\u00a0cartes à\u00a0';
+    }).join('');
+  }
+
   // Lignes d'un texte dans un cadre. Largeur d'une lettre volontairement un peu forte : mieux vaut un texte plus petit que coupé.
   function lineCount(text, width, size, bold) {
     var perLine = Math.max(1, Math.floor((width - 0.5) / (size / 72 * (bold ? 0.54 : 0.5))));
-    return String(text).split('\n').reduce(function (sum, line) { return sum + Math.max(1, Math.ceil(line.length / perLine)); }, 0);
+    return display(text).split('\n').reduce(function (sum, line) { return sum + Math.max(1, Math.ceil(line.length / perLine)); }, 0);
   }
 
   // Hauteur d'une ligne, en tailles de lettre. Celle des symboles ♠ ♥ ♦ ♣ est plus grande.
@@ -4699,7 +4720,7 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
       var cards = (known ? deal.mains[seat].slice() : played).sort(function (a, b) { return order.indexOf(a) - order.indexOf(b); });
       return {
         seat: seat, known: known, cards: cards, role: seat === dummy ? 'dummy' : seat === player ? 'player' : null,
-        points: seat === player && seating.canShowPoints(deal) ? builder.totalPoints(deal.mains[seat]) : null,
+        points: seat === player && seating.canShowPoints(deal) ? builder.honorPoints(deal.mains[seat]) : null,
       };
     }).filter(function (hand) { return hand.cards.length > 0; });
   }
@@ -4732,7 +4753,7 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
 
   return {
     COLUMNS: COLUMNS, WHY_SIZES: WHY_SIZES, WHY_AREA: WHY_AREA, BOTTOM: BOTTOM, SUIT_LINE: SUIT_LINE,
-    build: build, fitText: fitText, textHeight: textHeight,
+    build: build, display: display, fitText: fitText, textHeight: textHeight,
   };
 });
 
@@ -4812,13 +4833,9 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
 
   function suitColor(suit) { return isRed(suit) ? RED : INK; }
 
-  // Enchères remises en forme et couleurs en rouge, comme dans l'app.
-  function plain(text) {
-    return auction.splitBids(String(text)).map(function (part) {
-      return typeof part === 'string' ? part : part.bid || rules.SUIT_SYMBOLS[part.suit];
-    }).join('');
-  }
+  var plain = slides.display;
 
+  // ♥ et ♦ en rouge.
   function rich(text, style) {
     return plain(text).split('\n').map(function (line) {
       return line.split(/([♥♦])/).filter(Boolean).map(function (piece) {
@@ -4877,10 +4894,10 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
         + '<p:txBody><a:bodyPr/><a:lstStyle/>' + body + '</p:txBody></p:sp>');
     }
 
-    // Tableau d'enchères. `size` : taille des enchères.
-    function auctionTable(cells, x, y, width, rowHeight, size) {
+    // Tableau d'enchères. `size` : taille des enchères ; `vulnerable` : voir seatColor.
+    function auctionTable(cells, vulnerable, x, y, width, rowHeight, size) {
       var columns = slides.COLUMNS;
-      var rows = [columns.map(function (seat) { return cell(run(rules.SEAT_NAMES[seat], { size: Math.min(14, size - 2), bold: true, color: PAPER }), MAT); })];
+      var rows = [columns.map(function (seat) { return cell(run(rules.SEAT_NAMES[seat], { size: Math.min(14, size - 2), bold: true, color: PAPER }), seatColor(seat, vulnerable)); })];
       for (var i = 0; i < cells.length; i += columns.length) {
         rows.push(cells.slice(i, i + columns.length).map(function (bid) { return cell(bidRuns(bid, size, width / columns.length), PALE); }));
       }
@@ -4894,6 +4911,12 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
     }
 
     return { box: box, placeholder: placeholder, auctionTable: auctionTable, xml: function () { return shapes.join(''); } };
+  }
+
+  // Rouge si le joueur est vulnérable, vert sinon ; violet si la fiche ne le dit pas.
+  function seatColor(seat, vulnerable) {
+    if (!vulnerable) return MAT;
+    return vulnerable === 'tous' || (vulnerable !== 'personne' && vulnerable.indexOf(seat) >= 0) ? RED : GREEN;
   }
 
   function bidRuns(bid, size, width) {
@@ -4910,7 +4933,8 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
 
   // Enchères dans un cadre : lignes et lettres plus petites si elles sont longues, puis plusieurs tableaux côte à côte.
   // `smallest` : hauteur de la plus petite ligne permise.
-  function drawAuction(draw, cells, area, size, smallest) {
+  function drawAuction(draw, slide, area, size, smallest) {
+    var cells = slide.cells;
     var columns = slides.COLUMNS.length;
     var rounds = cells.length / columns;
     var perTable = Math.max(1, Math.floor(area[3] / smallest + 0.001) - 1);
@@ -4920,7 +4944,7 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
     var width = (area[2] - gap * (count - 1)) / count;
     var rowHeight = Math.min(0.48, area[3] / (rows + 1));
     for (var i = 0; i < count; i += 1) {
-      draw.auctionTable(cells.slice(i * rows * columns, (i + 1) * rows * columns), area[0] + i * (width + gap), area[1], width, rowHeight,
+      draw.auctionTable(cells.slice(i * rows * columns, (i + 1) * rows * columns), slide.deal.vulnerabilite, area[0] + i * (width + gap), area[1], width, rowHeight,
         Math.min(size, Math.floor((rowHeight - 0.02) * 72 / slides.SUIT_LINE)));
     }
   }
@@ -5067,7 +5091,7 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
     slide.hands.forEach(function (hand) { hidden = hidden.concat(drawHand(draw, slide, hand, places[hand.seat].concat([w, h]), 18)); });
     // Sans la réponse en dessous, les enchères prennent toute la hauteur.
     var short = slide.cells.length / slides.COLUMNS.length <= 4;
-    if (bidding) drawAuction(draw, slide.cells, [x + width - 3.75, y, 3.75, short ? 1.9 : slide.tooLong ? slides.BOTTOM - y : 3.3], 16, 0.235);
+    if (bidding) drawAuction(draw, slide, [x + width - 3.75, y, 3.75, short ? 1.9 : slide.tooLong ? slides.BOTTOM - y : 3.3], 16, 0.235);
     return hidden;
   }
 
@@ -5081,9 +5105,9 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
       hidden = hidden.concat(drawHand(draw, slide, hand, [x, 1.74, 2.05, 1.42], 15));
       x += 2.2;
     });
-    if (bidding) drawAuction(draw, slide.cells, [x, 1.74, 3.3, 1.42], 16, 0.28);
+    if (bidding) drawAuction(draw, slide, [x, 1.74, 3.3, 1.42], 16, 0.28);
     // Longues, elles vont sous les plis, à la place de la réponse.
-    if (long) drawAuction(draw, slide.cells, [LEFT, 5.14, FULL, slides.BOTTOM - 5.14], 16, 0.3);
+    if (long) drawAuction(draw, slide, [LEFT, 5.14, FULL, slides.BOTTOM - 5.14], 16, 0.3);
     var width = 1.89;
     var gap = 0.152;
     var shown = slide.tricks.shown;
@@ -5097,7 +5121,7 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
 
   function drawAnswerBox(draw, card, area, largest) {
     var sizes = [28, 24, 22, 20, 18, 16, 14, 12].filter(function (one) { return one <= largest; });
-    var size = slides.fitText(t.answer + ' ' + plain(card.reponse), area[2], area[3], sizes, true) || 12;
+    var size = slides.fitText(t.answer + ' ' + card.reponse, area[2], area[3], sizes, true) || 12;
     return draw.box(t.names.answer, area, paragraph(run(t.answer + ' ', { size: Math.min(size, largest - 2), bold: true, color: GREEN })
       + rich(card.reponse, { size: size, bold: true, color: INK })), { fill: GREEN_PALE, line: GREEN, round: 16667, margin: 0.25 });
   }
@@ -5134,7 +5158,7 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
         // Les enchères seules, sans réponse en dessous, ont toute la largeur.
         var area = alone && tall ? [LEFT + 1.8, TOP, FULL - 3.6, slides.BOTTOM - TOP]
           : [slide.layout === 'hand' || tall ? 8.4 : (WIDTH - 4.3) / 2, TOP, 4.3, tall ? slides.BOTTOM - TOP : 2.15];
-        drawAuction(draw, slide.cells, area, 18, 0.235);
+        drawAuction(draw, slide, area, 18, 0.235);
       }
     }
     return slide.revealed ? drawAnswer(draw, slide).concat(hidden) : [];
@@ -5155,7 +5179,7 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
     if (slide.layout === 'tricks') {
       slide.tricks.shown.slice(-2).forEach(function (trick, index) { drawTrick(draw, trick, area[0] + index * (half + gap), y, half, 1.72); });
     } else if (slide.cells.length > 0) {
-      drawAuction(draw, slide.cells, [area[0], y, area[2], slides.BOTTOM - y], 16, 0.22);
+      drawAuction(draw, slide, [area[0], y, area[2], slides.BOTTOM - y], 16, 0.22);
     }
   }
 
