@@ -1041,7 +1041,7 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
       next: 'Suivant',
       finish: 'Terminer',
       step: 'Étape {n} sur 4',
-      steps: ['Question', 'Classement', 'Jeu', 'Aperçu'],
+      steps: ['Jeu', 'Question', 'Classement', 'Aperçu'],
     },
     question: {
       title: 'Quelle est ta question ?',
@@ -1923,8 +1923,8 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
   var ID_LENGTH = 8;
   // Les identifiants sont publics : jamais de prénom dedans.
   var ID_PREFIX = 'fiche-';
-  // Les champs exigés pour quitter chaque étape.
-  var STEP_FIELDS = { 1: ['titre', 'question', 'reponse', 'mauvaisesReponses'], 2: ['difficulte'] };
+  // Les champs exigés pour quitter chaque étape (1 : le jeu, facultatif ; 2 : la question ; 3 : le classement).
+  var STEP_FIELDS = { 2: ['titre', 'question', 'reponse', 'mauvaisesReponses'], 3: ['difficulte'] };
 
   var CONFLICT_FIELDS = ['titre', 'question', 'reponse', 'explication', 'difficulte', 'jeu'];
 
@@ -6874,7 +6874,7 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
     return title(texts.preview.title) + '<p class="aide">' + esc(texts.preview.help) + '</p>' + similarNotice(state, card, true) + cardContent(card);
   }
 
-  var STEPS = [questionStep, classifyStep, dealStep, previewStep];
+  var STEPS = [dealStep, questionStep, classifyStep, previewStep];
 
   function editor(state) {
     var step = state.editing.step;
