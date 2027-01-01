@@ -713,6 +713,7 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
       failed: 'Je n’arrive pas à lire les propositions.',
       none: 'Rien à relire pour le moment.',
       refresh: 'Actualiser',
+      proposed: 'Propositions',
       read: 'Relire',
       by: 'Proposée par {name}, le {date}',
       types: { ajout: 'Nouvelle fiche', changement: 'Changement', suppression: 'Suppression' },
@@ -766,6 +767,28 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
       kept: 'Tes réponses sont gardées : tu pourras réessayer.',
       slow: 'C’est envoyé, mais le résultat tarde. Regarde la liste dans quelques minutes.',
       someone: 'cette personne',
+    },
+    reports: {
+      title: 'Signalées par des joueurs',
+      chip: 'Signalée',
+      one: '1 signalement',
+      many: '{n} signalements',
+      failed: 'Je n’arrive pas à lire les signalements.',
+      gone: 'Cette fiche n’est plus dans Bridgitte.',
+      screen: 'Fiche signalée',
+      reasons: {
+        reponse: 'La réponse semble fausse', explication: 'L’explication n’est pas claire', faute: 'Il y a une faute', autre: 'Autre',
+      },
+      tally: '{reason} : {n}',
+      words: 'Ce qu’ils disent',
+      noWords: 'Personne n’a écrit de mot.',
+      reading: 'Je lis les autres signalements…',
+      chosen: 'Réponse choisie : {text}',
+      when: 'Le {date}, version {app}',
+      help: 'La fiche reste dans l’app. Une fois corrigée, ou si elle est bonne, ferme le signalement.',
+      settle: 'C’est réglé',
+      dismiss: 'Sans suite',
+      settled: 'C’est noté : la fiche n’est plus signalée.',
     },
     history: {
       title: 'Historique',
@@ -1914,6 +1937,8 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
       // Propositions à relire. `busy` : une réponse est en cours. `shown` : numéro de la demande ouverte.
       // `returned` : raisons des réponses rendues, par numéro ; `sending` : { n, total } pendant l'envoi.
       review: { status: 'idle', items: [], shown: null, word: '', busy: false, sending: null, returned: {} },
+      // Fiches signalées par les joueurs (voir reports.js). `shown` : la fiche ouverte.
+      reports: { status: 'idle', items: [], shown: null, busy: false },
       // `versions` : [{ version, date, difference }], la plus récente d'abord.
       history: { status: 'idle', versions: [], more: false },
       // Decks commencés ou en route sur cet appareil (voir decks.js).
@@ -3867,6 +3892,7 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
 })(typeof window !== 'undefined' ? window : this, function (access) {
   var REPOSITORY = 'https://api.github.com/repos/Gwathfauglith/bridgitte-propositions';
   var CONTENT = 'https://api.github.com/repos/Gwathfauglith/bridgitte-contenu';
+  var REPORTS = 'https://api.github.com/repos/Gwathfauglith/bridgitte-signalements';
   var PAGE_SIZE = 100;
   var MAX_PAGES = 20;
   var LABELS = { acceptee: 'accepted', refusee: 'refused', 'non-valable': 'invalid', doublon: 'invalid', appliquee: 'accepted', renvoyee: 'refused', partielle: 'partial' };
@@ -3971,6 +3997,26 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
       });
     }
 
+    // Signalements des joueurs encore ouverts.
+    function reports(page) {
+      var number = page || 1;
+      return call('GET', REPORTS + '/issues?state=open&per_page=' + PAGE_SIZE + '&page=' + number).then(function (issues) {
+        if (issues.length < PAGE_SIZE || number >= MAX_PAGES) return issues;
+        return reports(number + 1).then(function (others) { return issues.concat(others); });
+      });
+    }
+
+    // Textes des signalements arrivés après le premier.
+    function reportNotes(number) {
+      return call('GET', REPORTS + '/issues/' + number + '/comments?per_page=' + PAGE_SIZE).then(function (comments) {
+        return comments.map(function (comment) { return String(comment.body); });
+      });
+    }
+
+    function closeReport(number, settled) {
+      return call('PATCH', REPORTS + '/issues/' + number, { state: 'closed', state_reason: settled ? 'completed' : 'not_planned' });
+    }
+
     // Texte de la copie en ligne à une version donnée (la dernière par défaut), sans attendre le cache du site.
     function content(commit) {
       return call('GET', CONTENT + '/contents/contenu.json?ref=' + (commit || 'main'), undefined, 'application/vnd.github.raw+json');
@@ -3989,7 +4035,7 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
     // Demande déjà créée, retrouvée par son identifiant, ou null.
     function locateByMark(mark) { return find(mark, 1); }
 
-    return { read: read, send: send, find: locateByMark, withdraw: withdraw, list: list, content: content, decks: decks, commits: commits };
+    return { reports: reports, reportNotes: reportNotes, closeReport: closeReport, read: read, send: send, find: locateByMark, withdraw: withdraw, list: list, content: content, decks: decks, commits: commits };
   }
 
   return { connect: connect, statusOf: statusOf };
@@ -4247,6 +4293,103 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
     correctionOf: correctionOf, canCorrect: canCorrect, canConfirm: canConfirm, correct: correct, decide: decide, undecide: undecide, settle: settle, finish: finish, answer: answer, restoration: restoration, themeRemoval: themeRemoval,
     toVersions: toVersions, difference: difference,
   };
+});
+
+// Fiches signalées par les joueurs, lues dans le dépôt des signalements (ADR 0015) ; logique pure.
+// Un élément : { ref, numbers, count, notes }.
+//   ref : la fiche ; numbers : ses demandes ouvertes (deux envois au même instant peuvent en ouvrir deux) ; count : nombre de signalements ;
+//   notes : [{ motif, mot, choix, date, app }], complètes une fois la fiche ouverte (`details` vrai).
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) {
+    module.exports = factory(require('./review.js'));
+  } else {
+    root.AtelierReports = factory(root.AtelierReview);
+  }
+})(typeof window !== 'undefined' ? window : this, function (review) {
+  var REASONS = ['reponse', 'explication', 'faute', 'autre'];
+
+  // Un signalement écrit par le relais, ou null.
+  function parse(body) {
+    var found = /^```json\n([\s\S]*)\n```$/.exec(String(body || '').replace(/\r\n/g, '\n').trim());
+    var value;
+    try {
+      value = found && JSON.parse(found[1]);
+    } catch (error) {
+      return null;
+    }
+    if (!value || typeof value.fiche !== 'string' || REASONS.indexOf(value.motif) < 0) return null;
+    function text(name) { return typeof value[name] === 'string' ? value[name] : ''; }
+    return { id: text('id'), fiche: value.fiche, motif: value.motif, mot: text('mot'), choix: text('choix'), date: text('date'), app: text('app') };
+  }
+
+  // GitHub liste une demande avec quelques secondes de retard : un signalement renvoyé aussitôt peut être écrit deux fois.
+  function known(notes, report) {
+    return report.id !== '' && notes.some(function (note) { return note.id === report.id; });
+  }
+
+  // Une seule ligne par fiche ; les plus signalées d'abord, puis les plus anciennes.
+  function toItems(issues) {
+    var items = [];
+    issues.slice().sort(function (a, b) { return a.number - b.number; }).forEach(function (issue) {
+      var report = parse(issue.body);
+      if (!report) return;
+      var item = items.find(function (other) { return other.ref === report.fiche; });
+      if (!item) {
+        item = { ref: report.fiche, numbers: [], count: 0, notes: [], details: false };
+        items.push(item);
+      }
+      item.numbers.push(issue.number);
+      item.count += issue.comments || 0;
+      if (known(item.notes, report)) return;
+      item.count += 1;
+      item.notes.push(report);
+    });
+    return items.sort(function (a, b) { return b.count - a.count || a.numbers[0] - b.numbers[0]; });
+  }
+
+  function change(state, changes) {
+    return Object.assign({}, state, { reports: Object.assign({}, state.reports, changes) });
+  }
+
+  function shownItem(state) {
+    return state.reports.items.find(function (item) { return item.ref === state.reports.shown; });
+  }
+
+  // « Modifier cette fiche » part de la fiche montrée : la même que dans « Fiches de Bridgitte ».
+  function open(state, ref) {
+    if (!review.canReview(state) || !state.reports.items.some(function (item) { return item.ref === ref; })) return state;
+    return Object.assign(change(state, { shown: ref }), {
+      screen: 'report', message: null, success: false, library: Object.assign({}, state.library, { shown: ref }),
+    });
+  }
+
+  // `bodies` : tous les signalements après le premier, lus en ouvrant la fiche.
+  function detail(state, ref, bodies) {
+    return change(state, {
+      items: state.reports.items.map(function (item) {
+        if (item.ref !== ref || item.details) return item;
+        var notes = item.notes.slice();
+        bodies.map(parse).forEach(function (report) { if (report && !known(notes, report)) notes.push(report); });
+        return Object.assign({}, item, { notes: notes, count: notes.length, details: true });
+      }),
+    });
+  }
+
+  // Réglé ou sans suite : la fiche quitte la liste.
+  function close(state, ref) {
+    return change(state, {
+      shown: null, busy: false, items: state.reports.items.filter(function (item) { return item.ref !== ref; }),
+    });
+  }
+
+  // Combien de fois chaque motif : [{ motif, count }], dans l'ordre de l'app.
+  function tally(item) {
+    return REASONS.map(function (reason) {
+      return { motif: reason, count: item.notes.filter(function (note) { return note.motif === reason; }).length };
+    }).filter(function (entry) { return entry.count > 0; });
+  }
+
+  return { parse: parse, toItems: toItems, change: change, shownItem: shownItem, open: open, detail: detail, close: close, tally: tally };
 });
 
 // Ce que decks et classes ont en commun : travail en cours sur l'appareil, envoi, réponse, conflit entre appareils (logique pure).
@@ -5794,14 +5937,14 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
       require('./auction.js'), require('./deal-builder.js'), require('./play.js'), require('./seating.js'),
       require('./store.js'), require('./exchange.js'), require('./appearance.js'),
       require('./library.js'), require('./proposals.js'),
-      require('./review.js'), require('./merge.js'), require('./deck-views.js'), require('./class-views.js'));
+      require('./review.js'), require('./merge.js'), require('./deck-views.js'), require('./class-views.js'), require('./reports.js'));
   } else {
     root.AtelierViews = factory(root.ContentRules, root.AtelierTexts, root.AtelierAuction,
       root.AtelierDealBuilder, root.AtelierPlay, root.AtelierSeating, root.AtelierStore, root.AtelierExchange,
       root.AtelierAppearance, root.AtelierLibrary,
-      root.AtelierProposals, root.AtelierReview, root.AtelierMerge, root.AtelierDeckViews, root.AtelierClassViews);
+      root.AtelierProposals, root.AtelierReview, root.AtelierMerge, root.AtelierDeckViews, root.AtelierClassViews, root.AtelierReports);
   }
-})(typeof window !== 'undefined' ? window : this, function (rules, texts, auction, builder, play, seating, store, exchange, appearance, library, proposals, review, merge, deckViews, classViews) {
+})(typeof window !== 'undefined' ? window : this, function (rules, texts, auction, builder, play, seating, store, exchange, appearance, library, proposals, review, merge, deckViews, classViews, reports) {
   // Nombre de contrats affichés d'emblée (paliers 1 à 3).
   var LOW_CONTRACTS = 15;
   var ENTITIES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', '\'': '&#39;' };
@@ -5931,7 +6074,7 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
   }
 
   function tabs(state) {
-    var count = state.review.items.length;
+    var count = state.review.items.length + state.reports.items.length;
     return '<div class="rangee egale onglets' + (review.canReview(state) ? ' nombreux' : '') + '" role="group">'
       + choice('setTab', esc(texts.home.title), state.tab === 'mine', { 'data-tab': 'mine' })
       + choice('setTab', esc(texts.library.title), state.tab === 'library', { 'data-tab': 'library' })
@@ -6832,12 +6975,62 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
     return decision.accepted ? texts.review.noted.yes : texts.review.noted.no;
   }
 
+  // ------------------------------------------------------ fiches signalées
+
+  function reportCount(item) { return item.count === 1 ? texts.reports.one : fill(texts.reports.many, { n: item.count }); }
+
+  function reportedCard(state, item) { return state.library.cards.find(function (card) { return card.id === item.ref; }); }
+
+  function reportChips(item) { return '<p class="ligne">' + chip('reste', texts.reports.chip) + chip('neutre', reportCount(item)) + '</p>'; }
+
+  // Au-dessus des propositions. Illisibles, elles n'empêchent pas de relire le reste.
+  function reportList(state) {
+    var t = texts.reports;
+    if (state.reports.status === 'failed') return '<p class="alerte">' + esc(t.failed) + '</p>';
+    if (state.reports.items.length === 0) return '';
+    return '<h2>' + esc(t.title) + '</h2><ul class="liste">' + state.reports.items.map(function (item) {
+      var card = reportedCard(state, item);
+      return '<li class="fiche">' + (card ? heading(card) : '<p class="enonce">' + esc(t.gone) + '</p>') + reportChips(item)
+        + '<div class="gestes">' + button('showReport', esc(texts.review.read), { class: 'btn petit', 'data-ref': item.ref }) + '</div></li>';
+    }).join('') + '</ul>' + (state.review.items.length > 0 ? '<h2>' + esc(texts.review.proposed) + '</h2>' : '');
+  }
+
+  function reportContent(state, item) {
+    var t = texts.reports;
+    var card = reportedCard(state, item);
+    var said = item.notes.filter(function (note) { return note.mot !== '' || note.choix !== ''; });
+    return reportChips(item) + '<ul>' + reports.tally(item).map(function (entry) {
+      return '<li>' + esc(fill(t.tally, { reason: t.reasons[entry.motif], n: entry.count })) + '</li>';
+    }).join('') + '</ul>'
+      + '<h2>' + esc(t.words) + '</h2>' + (said.length === 0 ? '<p class="aide">' + esc(t.noWords) + '</p>' : '<ul class="liste">' + said.map(function (note) {
+        return '<li class="fiche"><p><strong>' + esc(t.reasons[note.motif]) + '</strong></p>'
+          + (note.mot ? '<p class="libre">' + esc(note.mot) + '</p>' : '')
+          + (note.choix ? '<p class="libre">' + esc(t.chosen).replace('{text}', function () { return richText(note.choix); }) + '</p>' : '')
+          + '<p class="aide">' + esc(fill(t.when, { date: dayOf(note.date), app: note.app })) + '</p></li>';
+      }).join('') + '</ul>')
+      + (item.details || item.notes.length >= item.count ? '' : '<p class="aide" role="status">' + esc(t.reading) + '</p>')
+      + (card ? '<h2>' + esc(texts.library.card) + '</h2>' + cardTitle(card) + tags(state, card) + cardContent(card)
+        + '<div class="demandes">' + (state.askAuthor ? authorField(state) : '')
+        + button('proposeChange', esc(review.isAdmin(state) ? texts.admin.change : texts.proposals.proposeChange), { class: 'btn large' }) + '</div>'
+        : '<p class="alerte">' + esc(t.gone) + '</p>')
+      + '<p class="aide">' + esc(t.help) + '</p><div class="barre">'
+      + button('dismissReport', esc(t.dismiss), { class: 'btn', disabled: state.reports.busy })
+      + button('settleReport', esc(t.settle), { class: 'btn plein', disabled: state.reports.busy }) + '</div>';
+  }
+
+  function reportScreen(state) {
+    var item = reports.shownItem(state);
+    return header('') + '<div class="corps">' + title(texts.reports.screen)
+      + (item ? reportContent(state, item) : '<p>' + esc(texts.review.gone) + '</p>') + '</div>'
+      + footer(state, button('closeRequest', esc(texts.review.back), { class: 'btn large' }));
+  }
+
   function reviewList(state) {
     var t = texts.review;
     var status = state.review.status;
     if (status === 'failed') return failedNotice(t.failed, 'loadReview');
     if (status !== 'ready') return '<p class="aide" role="status">' + esc(t.loading) + '</p>';
-    return (state.review.items.length === 0 ? '<p class="aide">' + esc(t.none) + '</p>'
+    return reportList(state) + (state.review.items.length === 0 ? (state.reports.items.length > 0 ? '' : '<p class="aide">' + esc(t.none) + '</p>')
       : '<ul class="liste">' + state.review.items.map(function (item) {
         var decision = review.decisionOf(state, item);
         var reason = state.review.returned[item.number];
@@ -7126,6 +7319,7 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
     if (state.screen === 'themes') return themesScreen(state);
     if (state.screen === 'conflict') return conflictScreen(state);
     if (state.screen === 'request') return requestScreen(state);
+    if (state.screen === 'report' && review.canReview(state)) return reportScreen(state);
     if (state.screen === 'history') return historyScreen(state);
     if (state.screen === 'deck') return teaching.deckScreen(state);
     if (state.screen === 'class') return classroom.classScreen(state);
@@ -7168,6 +7362,7 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
   var library = window.AtelierLibrary;
   var proposals = window.AtelierProposals;
   var review = window.AtelierReview;
+  var reports = window.AtelierReports;
   var batch = window.AtelierBatch;
   var merge = window.AtelierMerge;
   var decks = window.AtelierDecks;
@@ -7636,7 +7831,43 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
 
   function setReview(changes) { quietly(review.changeReview(state, changes)); }
 
+  // Une panne des signalements ne gêne pas les propositions.
+  function loadReports() {
+    if (!session || !review.canReview(state) || state.reports.busy) return;
+    remote().reports().then(function (issues) {
+      // Ouverte entre-temps : ses détails seraient perdus.
+      if (session && state.screen !== 'report') quietly(reports.change(state, { status: 'ready', items: reports.toItems(issues) }));
+    }, function () {
+      if (session && state.screen !== 'report') quietly(reports.change(state, { status: 'failed', items: [] }));
+    });
+  }
+
+  function showReport(ref) {
+    commit(reports.open(state, ref));
+    var item = reports.shownItem(state);
+    if (!item || item.details) return;
+    Promise.all(item.numbers.map(function (number) { return remote().reportNotes(number); })).then(function (bodies) {
+      quietly(reports.detail(state, ref, [].concat.apply([], bodies)));
+    }, function (error) { dispatch({ type: 'notifyProblem', message: problem(error) }); });
+  }
+
+  // `settled` : réglé ; sinon, sans suite.
+  function closeReport(settled) {
+    var item = reports.shownItem(state);
+    if (!item || state.reports.busy || !session) return;
+    quietly(reports.change(state, { busy: true }));
+    oneByOne(item.numbers, function (number) { return remote().closeReport(number, settled); }).then(function () {
+      commit(reports.close(state, item.ref));
+      if (state.screen === 'report') dispatch({ type: 'setTab', tab: 'review' });
+      dispatch({ type: 'notifySuccess', message: texts.reports.settled });
+    }, function (error) {
+      quietly(reports.change(state, { busy: false }));
+      dispatch({ type: 'notifyProblem', message: problem(error) });
+    });
+  }
+
   function loadReview() {
+    loadReports();
     if (!session || !review.canReview(state)) return Promise.resolve();
     if (state.review.busy) return Promise.resolve();
     if (state.review.status !== 'ready') setReview({ status: 'loading' });
@@ -8261,6 +8492,9 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
     showRequest: function (data) {
       commit(review.open(state, Number(data.number)));
     },
+    showReport: function (data) { showReport(data.ref); },
+    settleReport: function () { closeReport(true); },
+    dismissReport: function () { closeReport(false); },
     closeRequest: function () { dispatch({ type: 'setTab', tab: 'review' }); },
     correct: function () { commit(review.correct(state)); },
     askDropCorrection: function (data) { dispatch({ type: 'ask', confirm: { type: 'correction', number: Number(data.number) } }); },
