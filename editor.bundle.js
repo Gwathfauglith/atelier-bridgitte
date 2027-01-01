@@ -1235,6 +1235,9 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
     });
   });
 
+  // Colonnes d'un tableau d'enchères, comme dans l'app : Sud d'abord, le mort étant toujours en Nord.
+  var COLUMNS = ['S', 'O', 'N', 'E'];
+
   function nextSeat(seat) {
     return rules.SEATS[(rules.SEATS.indexOf(seat) + 1) % rules.SEATS.length];
   }
@@ -1384,7 +1387,7 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
   }
 
   return {
-    splitBids: splitBids,
+    splitBids: splitBids, COLUMNS: COLUMNS,
     CONTRACTS: CONTRACTS, nextSeat: nextSeat, allowedBids: allowedBids, isAuctionOver: isAuctionOver,
   };
 });
@@ -4744,8 +4747,9 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
     root.AtelierSlides = factory(root.ContentRules, root.AtelierAuction, root.AtelierDealBuilder, root.AtelierPlay, root.AtelierSeating);
   }
 })(typeof window !== 'undefined' ? window : this, function (rules, auction, builder, play, seating) {
-  // Colonnes d'un tableau d'enchères et des jeux en ligne, comme dans l'app.
-  var COLUMNS = ['O', 'N', 'E', 'S'];
+  var COLUMNS = auction.COLUMNS;
+  // Ordre des jeux présentés en ligne.
+  var HANDS = ['O', 'N', 'E', 'S'];
   // Tours d'enchères qui laissent la place de la réponse ; au-delà, elle va sur la diapo suivante.
   var MAX_ROUNDS = { text: 11, hand: 11, table: 8, tricks: 4 };
   // Au-delà, le tableau prend toute la hauteur, à droite.
@@ -4854,7 +4858,7 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
     var player = seating.playerOf(deal);
     var dummy = seating.dummyOf(deal);
     var order = builder.deck();
-    return COLUMNS.map(function (seat) {
+    return HANDS.map(function (seat) {
       var known = deal.mains[seat].length > 0;
       var played = [];
       tricks.all.forEach(function (trick) {
@@ -6613,11 +6617,11 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
   }
 
   function auctionTable(deal) {
-    var head = '<tr>' + rules.SEATS.map(function (seat) {
+    var head = '<tr>' + auction.COLUMNS.map(function (seat) {
       return '<th scope="col">' + esc(rules.SEAT_NAMES[seat]) + '</th>';
     }).join('') + '</tr>';
     var cells = [];
-    for (var i = 0; i < rules.SEATS.indexOf(deal.donneur); i += 1) cells.push('<td></td>');
+    for (var i = 0; i < auction.COLUMNS.indexOf(deal.donneur); i += 1) cells.push('<td></td>');
     deal.encheres.forEach(function (bid) {
       cells.push('<td>' + bidHtml(bid) + '</td>');
     });
@@ -6643,7 +6647,7 @@ window.AtelierWords = 'abaisser abandon abdiquer abeille abolir aborder aboutir 
   // Donneur et vulnérabilité.
   function dealSettings(deal) {
     var t = texts.deal;
-    var dealers = rules.SEATS.map(function (seat) {
+    var dealers = auction.COLUMNS.map(function (seat) {
       return choice('setDealer', esc(rules.SEAT_NAMES[seat]), deal.donneur === seat, { 'data-value': seat });
     }).join('');
     var vulnerabilities = Object.keys(t.vulnerabilities).map(function (value) {
